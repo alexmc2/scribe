@@ -137,15 +137,15 @@ class TidyTest(unittest.TestCase):
 
         def model(audio, prompt="", final=True, timestamps=False):
             prompts.append(prompt)
-            return [Segment(0, len(audio) / SAMPLE_RATE, "Um... So, uh, it's... It's done.")]
+            return [Segment(0, len(audio) / SAMPLE_RATE, "Um... So, uh, it's... It's done and dusted now.")]
 
         segmenter = Segmenter(model, detect, SegmenterOptions(), tidy=True)
         audio = np.concatenate([tone(1.0), silence(1.0), tone(1.0), silence(1.0)])
         commits = run(segmenter, audio)
-        self.assertEqual([c.text for c in commits], ["So, it's done.", "So, it's done."])
+        self.assertEqual([c.text for c in commits], ["So, it's done and dusted now."] * 2)
         # Whisper copies the style of its prompt, so the ums mustn't reach it.
         self.assertNotIn("Um", prompts[-1])
-        self.assertIn("So, it's done.", prompts[-1])
+        self.assertIn("So, it's done and dusted now.", prompts[-1])
 
     def test_a_phrase_that_was_only_um_commits_nothing(self):
         segmenter = Segmenter(lambda *a, **k: [Segment(0, 1, "Um...")], detect, SegmenterOptions(), tidy=True)
@@ -169,13 +169,36 @@ class TidyTest(unittest.TestCase):
 
         def model(audio, prompt="", final=True, timestamps=False):
             prompts.append(prompt)
-            return [Segment(0, 1, "...um... ...which is... ...really good.")]
+            return [Segment(0, 1, "...um... ...which is... ...really good for us all.")]
 
         segmenter = Segmenter(model, detect, SegmenterOptions(), tidy=False)
         commits = run(segmenter, np.concatenate([tone(1.0), silence(1.0)] * 2))
-        self.assertEqual(commits[0].text, "...um... ...which is... ...really good.")
+        self.assertEqual(commits[0].text, "...um... ...which is... ...really good for us all.")
         self.assertNotIn("...", prompts[-1])
-        self.assertIn("Which is really good.", prompts[-1])
+        self.assertIn("Which is really good for us all.", prompts[-1])
+
+    def test_a_full_stop_after_every_word_stays_out_of_the_prompt(self):
+        # Whisper copies its prompt, so "Word. Word." there makes it write more.
+        prompts = []
+        texts = iter(
+            [
+                "This was developed in quite an ad hoc way. The. Erm. The. Tailwind.",
+                "I would. Like. This. To. Be. Taken up. Some levels.",
+                "And that is the end of it.",
+            ]
+        )
+
+        def model(audio, prompt="", final=True, timestamps=False):
+            if final:
+                prompts.append(prompt)
+            return [Segment(0, 1, next(texts) if final else "")]
+
+        segmenter = Segmenter(model, detect, SegmenterOptions(), tidy=False)
+        commits = run(segmenter, np.concatenate([tone(1.0), silence(1.0)] * 3))
+        # What was said is kept as Whisper wrote it...
+        self.assertEqual(commits[1].text, "I would. Like. This. To. Be. Taken up. Some levels.")
+        # ...but only whole sentences go back to it.
+        self.assertEqual(prompts[-1], "This was developed in quite an ad hoc way.")
 
 
 if __name__ == "__main__":

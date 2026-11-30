@@ -13,6 +13,7 @@ speech detector are passed in, which keeps this testable without a model.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -57,6 +58,25 @@ def _ceil_frame(samples: int) -> int:
 
 def _join(segments: list[Segment]) -> str:
     return " ".join(s.text for s in segments if s.text).strip()
+
+
+# Recent text kept, and how much of it Whisper is shown as context.
+CONTEXT_CHARS = 1000
+PROMPT_CHARS = 400
+
+_SENTENCE = re.compile(r"[^.?!]+[.?!]*")
+
+
+def _full_sentences(text: str) -> str:
+    """The context without fragments of under five words ("The. Erm. So.").
+
+    Whisper copies the style of its context. Once it starts putting a full
+    stop after every hesitation, those go into the next prompt and it writes
+    more of them, until every word is a sentence. Showing it only real
+    sentences breaks that loop.
+    """
+    sentences = (s.strip() for s in _SENTENCE.findall(text))
+    return " ".join(s for s in sentences if len(s.split()) >= 5)
 
 
 class Segmenter:
@@ -192,7 +212,7 @@ class Segmenter:
         text = clean if self.tidy else text
         if not text:
             return None
-        self.context = f"{self.context} {clean}".strip()[-400:]
+        self.context = f"{self.context} {clean}".strip()[-CONTEXT_CHARS:]
         return Commit(
             start=(self.offset + start) / SAMPLE_RATE,
             end=(self.offset + end) / SAMPLE_RATE,
@@ -212,10 +232,10 @@ class Segmenter:
         parts = []
         if self.vocabulary:
             parts.append(f"Names and terms: {self.vocabulary}.")
-        if self.context:
+        context = _full_sentences(self.context)[-PROMPT_CHARS:]
+        if context:
             # Start the context at a word boundary.
-            context = self.context.strip()
-            if len(context) >= 400 and " " in context:
+            if len(context) >= PROMPT_CHARS and " " in context:
                 context = context.split(" ", 1)[1]
             parts.append(context)
         return " ".join(parts)
