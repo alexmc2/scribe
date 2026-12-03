@@ -1,0 +1,194 @@
+/* Choosing the part of a recording to transcribe (trim.ts): its loudness
+   drawn across the page, with a handle at each end of the chosen part. */
+
+.trim {
+  max-width: 46rem;
+  margin-top: 1.25rem;
+}
+
+.trim-hint {
+  margin: 0 0 0.75rem;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.trim-wave {
+  position: relative;
+  height: 6rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  overflow: hidden;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+.trim-wave.dragging {
+  cursor: ew-resize;
+}
+
+/* Inset, so a handle at the very start or end shows whole. */
+.trim-track {
+  position: absolute;
+  inset: 0 0.75rem;
+}
+
+.trim-bars {
+  position: absolute;
+  top: 0.625rem;
+  left: 0;
+  width: 100%;
+  height: calc(100% - 1.25rem);
+  fill: var(--text-muted);
+}
+
+/* What's left out is faded. */
+.trim-shade {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: color-mix(in srgb, var(--bg) 75%, transparent);
+  pointer-events: none;
+}
+.trim-shade.before {
+  left: -0.75rem; /* to the box's edge */
+  padding-left: 0.75rem;
+  box-sizing: content-box;
+}
+.trim-shade.after {
+  right: -0.75rem;
+}
+
+.trim-playhead {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--text-faint);
+  pointer-events: none;
+}
+
+.trim-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 14px;
+  margin-left: -7px;
+  cursor: ew-resize;
+  outline: none;
+}
+.trim-handle::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 6px;
+  width: 2px;
+  background: var(--text);
+}
+.trim-handle::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 3px;
+  width: 8px;
+  height: 1.5rem;
+  margin-top: -0.75rem;
+  border-radius: 4px;
+  background: var(--text);
+}
+.trim-handle:focus-visible::after {
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--text-faint);
+}
+
+.trim-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 0 1rem;
+  color: var(--text-faint);
+  font-size: 0.8125rem;
+  text-align: center;
+  pointer-events: none;
+}
+
+.trim-scale {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.35rem;
+  color: var(--text-faint);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.trim-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.trim-now {
+  min-width: 7.5rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.trim-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-left: auto;
+}
+
+.trim-field {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+.trim-field input {
+  width: 5.25rem;
+  height: 1.875rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.trim-field input:focus {
+  border-color: var(--text-faint);
+  outline: none;
+}
+
+.trim-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.trim-summary {
+  flex: 1;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 760px) {
+  .trim-range {
+    margin-left: 0;
+  }
+}

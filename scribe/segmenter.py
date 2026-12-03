@@ -13,6 +13,7 @@ speech detector are passed in, which keeps this testable without a model.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 
@@ -59,6 +60,34 @@ def _join(segments: list[Segment]) -> str:
     return " ".join(s.text for s in segments if s.text).strip()
 
 
+# Recent text kept, and how much of it Whisper is shown as context.
+CONTEXT_CHARS = 1000
+PROMPT_CHARS = 400
+
+_SENTENCE = re.compile(r"[^.?!]+[.?!]*")
+
+
+def _full_sentences(text: str) -> str:
+    """The context without fragments of under five words ("The. Erm. So.").
+
+    Whisper copies the style of its context. Once it starts putting a full
+    stop after every hesitation, those go into the next prompt and it writes
+    more of them, until every word is a sentence. Showing it only real
+    sentences breaks that loop.
+    """
+    sentences = (s.strip() for s in _SENTENCE.findall(text))
+    return " ".join(s for s in sentences if len(s.split()) >= 5)
+
+
+def context_prompt(context: str) -> str:
+    """The end of the recent text, as shown to Whisper to keep its style and spelling."""
+    prompt = _full_sentences(context)[-PROMPT_CHARS:]
+    # Start at a word boundary.
+    if len(prompt) >= PROMPT_CHARS and " " in prompt:
+        prompt = prompt.split(" ", 1)[1]
+    return prompt
+
+
 class Segmenter:
     def __init__(
         self,
@@ -75,8 +104,9 @@ class Segmenter:
         # One label per input, used to say who spoke when there are several inputs.
         self.speakers = speakers
         self.vocabulary = vocabulary
-        # Leave out ums, stutters and needless pauses (see tidy.py). This also
-        # keeps them out of the context Whisper is shown, so it writes fewer.
+        # Leave out ums, stutters and "..." pauses (see tidy.py). The context
+        # Whisper is shown is tidied either way: it copies the style of its
+        # context, so pauses left in there come back many times over.
         self.tidy = tidy
         self.audio = np.zeros(0, dtype=np.float32)
         self.energy = np.zeros((0, len(speakers or [None])), dtype=np.float32)
@@ -176,13 +206,22 @@ class Segmenter:
         return _floor_frame((speech[i][1] + speech[i + 1][0]) // 2)
 
     def _tidied(self, text: str) -> str:
-        return tidy_speech(text, names_in(self.vocabulary)) if self.tidy else text
+        return self._clean(text) if self.tidy else text
+
+    def _clean(self, text: str) -> str:
+        text = tidy_speech(text, names_in(self.vocabulary))
+        # A phrase that began with a pause carries on the last one, unless
+        # that had finished its sentence.
+        if text[:1].islower() and (not self.context or self.context.endswith((".", "?", "!"))):
+            text = text[0].upper() + text[1:]
+        return text
 
     def _make_commit(self, text: str, start: int, end: int) -> Commit | None:
-        text = self._tidied(text)
+        clean = self._clean(text)
+        text = clean if self.tidy else text
         if not text:
             return None
-        self.context = f"{self.context} {text}"[-400:]
+        self.context = f"{self.context} {clean}".strip()[-CONTEXT_CHARS:]
         return Commit(
             start=(self.offset + start) / SAMPLE_RATE,
             end=(self.offset + end) / SAMPLE_RATE,
@@ -202,11 +241,8 @@ class Segmenter:
         parts = []
         if self.vocabulary:
             parts.append(f"Names and terms: {self.vocabulary}.")
-        if self.context:
-            # Start the context at a word boundary.
-            context = self.context.strip()
-            if len(context) >= 400 and " " in context:
-                context = context.split(" ", 1)[1]
+        context = context_prompt(self.context)
+        if context:
             parts.append(context)
         return " ".join(parts)
 

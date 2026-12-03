@@ -1,7 +1,14 @@
 // Everything the page knows, in one place. Modules read and update this and
 // then call the render functions for the parts of the page that changed.
 
-import type { Block, MeetingSummary, Session, Snapshot } from './types.js';
+import type {
+  Block,
+  FileJob,
+  Kind,
+  MeetingSummary,
+  Session,
+  Snapshot,
+} from './types.js';
 
 export interface Editing {
   id: number; // block id
@@ -22,6 +29,8 @@ export const store = {
   deferred: new Map<number, Block>(), // updates to a paragraph that arrived while it was being edited
   connected: false,
   follow: true, // keep the newest text in view
+  files: [] as FileJob[], // recording files waiting or being transcribed
+  adding: [] as string[], // names of files still on their way to Scribe
 };
 
 export function recordingOrPaused(): boolean {
@@ -31,6 +40,17 @@ export function recordingOrPaused(): boolean {
 
 export function showingLive(): boolean {
   return Boolean(store.shown && store.live && store.shown.id === store.live.id);
+}
+
+/** Whether the page reads as a meeting or as notes: what the shown recording
+ * is, or with nothing shown, what the next recording will be. */
+export function shownKind(): Kind {
+  return store.shown?.kind ?? store.engine?.settings.kind ?? 'meeting';
+}
+
+/** The file job behind a transcript, while it's waiting or being transcribed. */
+export function jobFor(id: string | undefined): FileJob | undefined {
+  return id ? store.files.find((job) => job.id === id) : undefined;
 }
 
 export function blockById(id: number): Block | undefined {

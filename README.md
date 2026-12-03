@@ -3,7 +3,8 @@
 **Live meeting transcription that runs on your own computer.** Speech is
 transcribed by OpenAI's Whisper model on your NVIDIA graphics card, so nothing
 is uploaded and there's no account or API key. Each meeting is saved as one
-text file that keeps itself up to date.
+text file that keeps itself up to date. Recordings you already have (a lecture,
+an interview, a voice memo) can be transcribed too.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/recording-dark.webp">
@@ -90,8 +91,13 @@ remembered.
   only when more than one person spoke.
 - **Pause / Resume** keeps the same meeting and file. **Stop** finishes it;
   **New meeting** finishes it and starts another.
+- **Meeting or Notes** (in Details, under "Show as"): a meeting shows when
+  each paragraph was said and who said it, and copies and files have them
+  too. Notes are the words alone, on screen, when copied and in the file,
+  which suits dictating text to paste elsewhere. You can switch a recording
+  at any time, and new recordings start as whichever you chose last.
 - **Leave out ums and uhs** (in Details, on by default) also drops stutters
-  ("It's... It's okay") and needless pauses ("..."). It's plain rules, so it
+  ("It's... It's okay") and pauses ("..."). It's plain rules, so it
   only ever removes words; the names in **Names and terms** keep their
   capitals. Turn it off for word-for-word transcripts.
 - In **Details**: **Names and terms** helps spell names, acronyms and jargon.
@@ -99,6 +105,39 @@ remembered.
   text or Markdown, archive the meeting, or delete it (it goes to the Trash).
 - The switch at the bottom of the sidebar picks a light or dark look, or
   follows your system.
+
+### Transcribing a recording
+
+Click **Transcribe a file** at the top of the sidebar, or drop recordings
+anywhere on the window. Most audio and video files work: `.m4a`, `.mp3`,
+`.wav`, `.ogg`, `.opus`, `.flac`, `.mp4`, `.mov`, `.webm` and more. They're
+transcribed on your computer, one at a time, and nothing is uploaded anywhere.
+On the graphics card an hour of audio takes about a minute.
+
+- First choose the part to transcribe. The recording is drawn across the page,
+  so the talking stands out from the silence around it: drag the ends in to
+  leave out the silence or chat before it starts and after it ends. Click
+  anywhere to listen from there, and use **Start here** and **End here** at the
+  place you're hearing, or type the times. Then press **Transcribe**. Times in
+  the transcript are still times in the recording.
+- While a file is being transcribed it's listed under **Recordings** with how
+  far along it is, and its paragraphs appear as they're worked out. The ✕
+  beside it stops it.
+- When it's done it waits under **Not saved**: nothing goes in your transcripts
+  folder yet. Point at a paragraph to cut it, or everything before or after
+  it (the chat before a lesson starts, say). **Undo** in the message at the
+  bottom puts it back. Click words to correct them, and change the title. Then
+  **Save transcript** writes it to your transcripts folder like a meeting.
+- Paragraphs are timed from the start of the recording.
+- If Scribe is closed part way through, it carries on from where it got to the
+  next time it starts.
+- Every part of the recording is transcribed, even quiet voices far from the
+  microphone. Long silences can still come out as a stray "Thank you.", which
+  you can cut.
+
+From the terminal, `scribe lecture.m4a` adds a recording (to the Scribe that's
+already open, if there is one) and transcribes all of it straight away. With
+`--no-web` it's also saved straight away, and Scribe quits when it's done.
 
 ### In the terminal
 
@@ -119,22 +158,25 @@ scribe --language auto                detect the language (default English)
 scribe --folder ~/somewhere/else      where transcripts are saved
 scribe --open tab|none                browser tab instead of a window, or neither
 scribe --no-web                       terminal only
+scribe RECORDING...                   transcribe recording files (see above)
 ```
 
 ## Where things are kept
 
-| What                                                   | Where                              |
-| ------------------------------------------------------ | ---------------------------------- |
-| Transcripts, one `.txt` per meeting                    | `~/Documents/Transcripts`          |
-| Scribe's copy of each meeting (for history and search) | `~/Documents/Transcripts/.scribe`  |
-| Settings                                               | `~/.config/scribe/settings.json`   |
-| Log                                                    | `~/.local/state/scribe/scribe.log` |
-| Speech model                                           | `~/.cache/huggingface`             |
+| What                                                   | Where                                     |
+| ------------------------------------------------------ | ----------------------------------------- |
+| Transcripts, one `.txt` per meeting                    | `~/Documents/Transcripts`                 |
+| Scribe's copy of each meeting (for history and search) | `~/Documents/Transcripts/.scribe`         |
+| Recordings being transcribed (removed when done)       | `~/Documents/Transcripts/.scribe/uploads` |
+| Transcripts of recordings not saved yet                | `~/Documents/Transcripts/.scribe`         |
+| Settings                                               | `~/.config/scribe/settings.json`          |
+| Log                                                    | `~/.local/state/scribe/scribe.log`        |
+| Speech model                                           | `~/.cache/huggingface`                    |
 
 A transcript file is rewritten every few seconds while there's new text, and
 when you pause, stop, rename or quit. Saving replaces the file in one step, so
 a crash can't leave half a transcript. A meeting where nobody spoke leaves no
-file.
+file. A transcribed recording gets its file when you save it.
 
 ## Troubleshooting
 

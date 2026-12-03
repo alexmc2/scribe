@@ -1,8 +1,8 @@
 """The local web server behind the Scribe window.
 
 It only listens on this computer (127.0.0.1) by default. Requests that change
-anything must be JSON and come from Scribe's own address, so other websites
-open in the browser can't drive it.
+anything must be JSON (or, to add a recording, the file's raw bytes) and come
+from Scribe's own address, so other websites open in the browser can't drive it.
 """
 
 from __future__ import annotations
@@ -18,11 +18,12 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import cast
-from urllib.parse import parse_qs, quote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 
 from . import audio
 from .engine import PAUSED, RECORDING, Engine, UserError
-from .sessions import Session, SessionStore, render_markdown, render_text, summarize
+from .files import MAX_FILE_BYTES, FileJobs
+from .sessions import Block, Session, SessionStore, render_markdown, render_text, summarize
 
 log = logging.getLogger(__name__)
 
@@ -68,10 +69,11 @@ class ScribeServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, address, engine: Engine, store: SessionStore):
+    def __init__(self, address, engine: Engine, store: SessionStore, files: FileJobs):
         super().__init__(address, Handler)
         self.engine = engine
         self.store = store
+        self.files = files
         self.closing = threading.Event()
 
     @property
@@ -91,6 +93,7 @@ ROUTES: list[tuple[str, re.Pattern, str]] = [
         ("POST", r"/api/inputs", "set_inputs"),
         ("POST", r"/api/vocabulary", "set_vocabulary"),
         ("POST", r"/api/tidy", "set_tidy"),
+        ("POST", r"/api/kind", "set_kind"),
         ("POST", r"/api/recording/(?P<action>start|pause|resume|stop)", "recording"),
         ("GET", r"/api/meetings", "meetings"),
         ("GET", r"/api/meetings/(?P<id>[\w-]+)", "meeting"),
@@ -100,11 +103,38 @@ ROUTES: list[tuple[str, re.Pattern, str]] = [
         ("POST", r"/api/meetings/(?P<id>[\w-]+)/blocks/(?P<block>\d+)/speaker", "set_speaker"),
         ("POST", r"/api/meetings/(?P<id>[\w-]+)/speakers", "rename_speaker"),
         ("POST", r"/api/meetings/(?P<id>[\w-]+)/reveal", "reveal"),
+        ("POST", r"/api/meetings/(?P<id>[\w-]+)/save", "save_draft"),
+        ("POST", r"/api/meetings/(?P<id>[\w-]+)/cut", "cut"),
+        ("POST", r"/api/meetings/(?P<id>[\w-]+)/put-back", "put_back"),
         ("POST", r"/api/meetings/(?P<id>[\w-]+)/archive", "archive"),
         ("POST", r"/api/meetings/(?P<id>[\w-]+)/delete", "delete"),
         ("POST", r"/api/folder/open", "open_folder"),
+        ("GET", r"/api/files", "files"),
+        ("POST", r"/api/files", "add_file"),
+        ("POST", r"/api/files/(?P<id>[\w-]+)/cancel", "cancel_file"),
+        ("POST", r"/api/files/(?P<id>[\w-]+)/start", "start_file"),
+        ("GET", r"/api/files/(?P<id>[\w-]+)/levels", "file_levels"),
+        ("GET", r"/api/files/(?P<id>[\w-]+)/audio", "file_audio"),
     ]
 ]
+
+# Adding a recording sends the file itself, which is read as it arrives.
+UPLOAD_PATH = "/api/files"
+
+# What a recording is played as while choosing the part to transcribe.
+AUDIO_TYPES = {
+    ".m4a": "audio/mp4",
+    ".mp4": "video/mp4",
+    ".mov": "video/quicktime",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".ogg": "audio/ogg",
+    ".oga": "audio/ogg",
+    ".opus": "audio/ogg",
+    ".flac": "audio/flac",
+    ".webm": "audio/webm",
+    ".aac": "audio/aac",
+}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -126,13 +156,19 @@ class Handler(BaseHTTPRequestHandler):
 
     def _dispatch(self, method: str) -> None:
         url = urlsplit(self.path)
-        # Read the whole body up front so a kept-alive connection never sees leftovers.
+        upload = method == "POST" and url.path == UPLOAD_PATH
         length = int(self.headers.get("Content-Length") or 0)
-        if length > 1_000_000:
+        if length > (MAX_FILE_BYTES if upload else 1_000_000):
             self.close_connection = True
             return self._send_json({"error": "Request too large."}, HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
-        self._raw_body = self.rfile.read(length) if length else b""
-        if not self._trusted(method):
+        if upload:
+            # The file is read by its route, perhaps not to the end, so the connection can't be reused.
+            self.close_connection = True
+            self._raw_body = b""
+        else:
+            # Read the whole body up front so a kept-alive connection never sees leftovers.
+            self._raw_body = self.rfile.read(length) if length else b""
+        if not self._trusted(method, upload):
             return self._send_json({"error": "Request refused."}, HTTPStatus.FORBIDDEN)
         for route_method, pattern, name in ROUTES:
             match = pattern.match(url.path)
@@ -151,7 +187,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
         self._send_json({"error": "Not found."}, HTTPStatus.NOT_FOUND)
 
-    def _trusted(self, method: str) -> bool:
+    def _trusted(self, method: str, upload: bool = False) -> bool:
         port = self.scribe.server_address[1]
         bound = self.scribe.server_address[0]
         if bound not in ("", "0.0.0.0", "::"):
@@ -160,8 +196,10 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get("Host", "") not in allowed:
                 return False
         if method == "POST":
-            # JSON bodies can't be sent cross-site without a CORS preflight, which is never granted.
-            return self.headers.get("Content-Type", "").split(";")[0].strip() == "application/json"
+            # Neither JSON nor raw file bodies can be sent cross-site without a
+            # CORS preflight, which is never granted.
+            expected = "application/octet-stream" if upload else "application/json"
+            return self.headers.get("Content-Type", "").split(";")[0].strip() == expected
         return True
 
     # Helpers --------------------------------------------------------------------
@@ -193,7 +231,8 @@ class Handler(BaseHTTPRequestHandler):
         live = self.scribe.engine.session
         if live is not None and live.id == session_id:
             return live
-        return self.scribe.store.load(session_id)
+        # A recording file's transcript, as it's being written.
+        return self.scribe.files.session(session_id) or self.scribe.store.load(session_id)
 
     # Routes ---------------------------------------------------------------------
 
@@ -224,6 +263,7 @@ class Handler(BaseHTTPRequestHandler):
         self.close_connection = True
         try:
             self._write_event("snapshot", self.scribe.engine.snapshot())
+            self._write_event("files", {"files": self.scribe.files.jobs()})
             while not self.scribe.closing.is_set():
                 try:
                     kind, data = subscription.get(timeout=10)
@@ -262,6 +302,14 @@ class Handler(BaseHTTPRequestHandler):
         self.scribe.engine.set_tidy(bool(self._body().get("on", True)))
         self._send_json({"ok": True})
 
+    def _set_kind(self, query):
+        """Meeting or notes, for the meeting given (if any) and for new recordings."""
+        body = self._body()
+        session = self._session(str(body["id"])) if body.get("id") else None
+        engine = self.scribe.engine
+        engine.set_kind(str(body.get("kind", "")), session)
+        self._send_json({"session": engine.session_payload(session) if session else None})
+
     def _recording(self, action, query):
         engine = self.scribe.engine
         if action == "start":
@@ -273,7 +321,9 @@ class Handler(BaseHTTPRequestHandler):
     def _meetings(self, query):
         text = query.get("q", [""])[0]
         archived = query.get("archived", [""])[0] == "1"
-        meetings = self.scribe.store.list_meetings(text, archived=archived)
+        # Files still being transcribed are listed with their progress instead.
+        in_progress = self.scribe.files.ids()
+        meetings = [m for m in self.scribe.store.list_meetings(text, archived=archived) if m["id"] not in in_progress]
         engine = self.scribe.engine
         live = engine.session
         listed = (
@@ -359,19 +409,72 @@ class Handler(BaseHTTPRequestHandler):
             subprocess.Popen(["xdg-open", str(path.parent)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self._send_json({"ok": True})
 
+    def _draft(self, id: str, doing: str) -> Session:
+        """A recording's transcript that hasn't been saved yet, and is finished."""
+        session = self._session(id)
+        if not session.draft:
+            raise UserError("This transcript has already been saved.")
+        if self.scribe.files.busy(id):
+            raise UserError(f"Wait until it's transcribed before {doing} it.")
+        return session
+
+    def _save_draft(self, id, query):
+        """Save a checked-over transcript to the transcripts folder."""
+        session = self._draft(id, "saving")
+        if not session.has_text():
+            raise UserError("There's nothing to save: no words are left in it.")
+        engine = self.scribe.engine
+        session.set_draft(False)
+        engine.save(session)
+        if not session.txt_name:  # couldn't be written; it's still a draft
+            session.set_draft(True)
+            engine.save(session)
+            raise UserError(engine.save_error or "Couldn't save the transcript.")
+        engine.bus.publish("meetings_changed")
+        self._send_json(engine.session_payload(session))
+
+    def _cut(self, id, query):
+        """Take paragraphs out of a draft, e.g. everything before the meeting begins."""
+        session = self._draft(id, "cutting")
+        ids = self._body().get("blocks")
+        if not isinstance(ids, list) or not all(isinstance(i, int) for i in ids):
+            raise UserError("Say which paragraphs to cut.")
+        removed = session.cut(set(ids))
+        self.scribe.engine.save(session)
+        self.scribe.engine.bus.publish("meetings_changed")
+        self._send_json({"session": self.scribe.engine.session_payload(session), "cut": [b.to_dict() for b in removed]})
+
+    def _put_back(self, id, query):
+        """Undo a cut, given the paragraphs it took out."""
+        session = self._draft(id, "changing")
+        try:
+            blocks = [Block.from_dict(b) for b in self._body().get("blocks", [])]
+        except (TypeError, KeyError, ValueError):
+            raise UserError("Those paragraphs can't be put back.") from None
+        session.put_back(blocks)
+        self.scribe.engine.save(session)
+        self.scribe.engine.bus.publish("meetings_changed")
+        self._send_json(self.scribe.engine.session_payload(session))
+
     def _archive(self, id, query):
         """Put a meeting away (or back): it's kept, but no longer in the list."""
         archived = bool(self._body().get("archived", True))
         session = self._session(id)
         engine = self.scribe.engine
+        if archived and session.draft:
+            raise UserError("Save it before archiving it.")
         if archived and session is engine.session and engine.state in (RECORDING, PAUSED):
             raise UserError("Stop recording before archiving this meeting.")
+        if archived and self.scribe.files.busy(id):
+            raise UserError("Wait until it's transcribed before archiving it.")
         session.set_archived(archived)
         engine.save(session)
         engine.bus.publish("meetings_changed")
         self._send_json(engine.session_payload(session))
 
     def _delete(self, id, query):
+        if result := self.scribe.files.cancel(id, delete=True):
+            return self._send_json({"ok": True, "result": result})  # a file's transcript, stopped part way
         self.scribe.engine.delete(self._session(id))
         self._send_json({"ok": True})
 
@@ -382,12 +485,96 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json({"ok": True})
 
 
-def start_server(engine: Engine, store: SessionStore, host: str, port: int) -> ScribeServer:
+    # Recording files ---------------------------------------------------------------
+
+    def _files(self, query):
+        self._send_json({"files": self.scribe.files.jobs()})
+
+    def _add_file(self, query):
+        """Take in a recording sent as raw bytes, its name in the X-Filename header.
+
+        It waits for the part to transcribe to be chosen in the page, unless
+        sent with ?start=now (as the command line does).
+        """
+        length = int(self.headers.get("Content-Length") or 0)
+        name = unquote(self.headers.get("X-Filename", ""))
+        choose = query.get("start", [""])[0] != "now"
+        session = self.scribe.files.add(name, self.rfile, length, choose=choose)
+        self._send_json(self.scribe.engine.session_payload(session))
+
+    def _start_file(self, id, query):
+        """Transcribe the part of a waiting recording chosen in the page."""
+        body = self._body()
+        try:
+            start = float(body.get("start", 0))
+            end = float(body["end"]) if body.get("end") is not None else None
+        except (TypeError, ValueError):
+            raise UserError("Those times aren't numbers.") from None
+        session = self.scribe.files.choose(id, start, end)
+        self._send_json(self.scribe.engine.session_payload(session))
+
+    def _file_levels(self, id, query):
+        levels, duration = self.scribe.files.levels(id)
+        self._send_json({"levels": levels, "duration": duration})
+
+    def _file_audio(self, id, query):
+        """Play Scribe's copy of a recording, in parts as the player seeks (HTTP ranges)."""
+        path = self.scribe.files.upload(id)
+        if path is None or not path.is_file():
+            raise KeyError(id)
+        # Only Scribe's own page may play it: other sites can't embed it in theirs.
+        if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
+            return self._send_json({"error": "Request refused."}, HTTPStatus.FORBIDDEN)
+        size = path.stat().st_size
+        first, last, status = 0, size - 1, HTTPStatus.OK
+        wanted = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", "").strip())
+        if wanted and any(wanted.groups()):
+            a, b = wanted.groups()
+            if a:
+                first, last = int(a), min(int(b), size - 1) if b else size - 1
+            else:
+                first = max(0, size - int(b))  # the last b bytes
+            if first > last:
+                self.send_response(HTTPStatus.REQUESTED_RANGE_NOT_SATISFIABLE)
+                self.send_header("Content-Range", f"bytes */{size}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            status = HTTPStatus.PARTIAL_CONTENT
+        content_type = AUDIO_TYPES.get(path.suffix.lower()) or mimetypes.guess_type(path.name)[0]
+        self.send_response(status)
+        self.send_header("Content-Type", content_type or "application/octet-stream")
+        self.send_header("Content-Length", str(last - first + 1))
+        self.send_header("Accept-Ranges", "bytes")
+        if status == HTTPStatus.PARTIAL_CONTENT:
+            self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.end_headers()
+        with path.open("rb") as handle:
+            handle.seek(first)
+            remaining = last - first + 1
+            while remaining:
+                chunk = handle.read(min(remaining, 1 << 20))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                remaining -= len(chunk)
+
+    def _cancel_file(self, id, query):
+        result = self.scribe.files.cancel(id)
+        if result is None:
+            raise UserError("That file isn't being transcribed.")
+        self._send_json({"result": result})
+
+
+def start_server(engine: Engine, store: SessionStore, files: FileJobs, host: str, port: int) -> ScribeServer:
     """Bind to ``port``, or the next free one, and serve on a background thread."""
     last_error: OSError | None = None
     for candidate in range(port, port + 20):
         try:
-            server = ScribeServer((host, candidate), engine, store)
+            server = ScribeServer((host, candidate), engine, store, files)
             break
         except OSError as exc:
             last_error = exc

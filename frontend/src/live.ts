@@ -1,16 +1,19 @@
 // Live updates from the server over server-sent events (/api/events).
 
-import { renderBanner, renderMeta } from './header.js';
+import { refreshFinished, renderDocProgress, renderJobs } from './files.js';
+import { renderBanner, renderMeta, renderStatus } from './header.js';
 import { inputsLoaded, loadInputs, setLevels } from './inputs.js';
 import {
   forgetMeeting,
   loadMeetings,
   loadMeetingsSoon,
+  openMeeting,
   renderMeetings,
 } from './meetings.js';
 import { renderFile } from './panel.js';
 import { renderAll } from './render.js';
 import { showingLive, store, upsert } from './state.js';
+import { toast } from './toast.js';
 import {
   renderEmpty,
   renderJump,
@@ -18,6 +21,7 @@ import {
   renderTranscript,
   showBlock,
 } from './transcript.js';
+import { renderTrim } from './trim.js';
 import type { ServerEvents, Snapshot } from './types.js';
 
 /** Take in the recorder's whole state, following the live meeting if it's on screen. */
@@ -97,6 +101,35 @@ const handlers: Handlers = {
   },
   deleted({ session_id }) {
     forgetMeeting(session_id);
+  },
+  files({ files }) {
+    // Progress arrives a couple of times a second: redraw only what shows it.
+    store.files = files;
+    renderJobs();
+    renderMeta();
+    renderDocProgress();
+    renderStatus();
+    renderEmpty();
+    renderPreview();
+    renderFile();
+    renderTrim();
+  },
+  file_finished({ session_id, name, draft }) {
+    store.files = store.files.filter((job) => job.id !== session_id);
+    const shown = store.shown?.id === session_id;
+    if (shown) void refreshFinished(session_id);
+    if (!draft) toast(`Finished transcribing “${name}”.`);
+    else
+      toast(
+        `Transcribed “${name}”. Check it over, then save it.`,
+        false,
+        shown
+          ? undefined
+          : { label: 'Open', run: () => void openMeeting(session_id) },
+      );
+  },
+  file_failed({ name, message }) {
+    toast(`Couldn’t transcribe “${name}”: ${message}`, true);
   },
 };
 

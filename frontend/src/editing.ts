@@ -8,6 +8,14 @@ import { toast } from './toast.js';
 import { fillRow } from './transcript.js';
 import type { Block } from './types.js';
 
+// The last correction sent, so cutting or saving a draft can wait for it.
+let saving: Promise<void> = Promise.resolve();
+
+/** Resolves once the paragraph just edited has been saved. */
+export function editsSaved(): Promise<void> {
+  return saving;
+}
+
 function startEdit(words: HTMLElement): void {
   if (store.editing?.words === words || !store.shown) return;
   const row = words.closest<HTMLElement>('.row');
@@ -122,7 +130,7 @@ export function initEditing(): void {
 
   ui.rows.addEventListener('focusout', (event) => {
     if (store.editing && event.target === store.editing.words)
-      void commitEdit();
+      saving = commitEdit();
   });
 
   ui.rows.addEventListener('keydown', (event) => {

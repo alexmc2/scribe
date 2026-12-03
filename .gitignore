@@ -4,3 +4,30 @@ __pycache__/
 frontend/node_modules/
 # Built from frontend/src by install.sh (npm run build); not source.
 scribe/web/dist/
+
+# No recordings in the repository, ever: audio and video files of any kind,
+# and the copies Scribe keeps of files being transcribed (<folder>/.scribe/uploads,
+# normally ~/Documents/Transcripts/.scribe/uploads, should a folder ever be inside the repo).
+# (any case: phones and recorders often write .M4A, .WAV, .MOV)
+*.[wW][aA][vV]
+*.[mM][pP]3
+*.[mM]4[aA]
+*.[aA][aA][cC]
+*.[oO][gG][gG]
+*.[oO][gG][aA]
+*.[oO][pP][uU][sS]
+*.[fF][lL][aA][cC]
+*.[wW][mM][aA]
+*.[aA][mM][rR]
+*.3[gG][pP]
+*.[aA][iI][fF][fF]
+*.[aA][iI][fF]
+*.[cC][aA][fF]
+*.[wW][eE][bB][mM]
+*.[mM][pP]4
+*.[mM]4[vV]
+*.[mM][kK][vV]
+*.[mM][oO][vV]
+*.[aA][vV][iI]
+uploads/
+.scribe/

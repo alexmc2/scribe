@@ -8,6 +8,10 @@ export type RecorderState =
   | 'paused'
   | 'error';
 
+/** How a recording reads: a meeting has times and who spoke, notes are the
+ * words alone. */
+export type Kind = 'meeting' | 'notes';
+
 export interface Block {
   id: number;
   start: number; // seconds since the meeting started
@@ -15,6 +19,17 @@ export interface Block {
   text: string;
   speaker: string | null;
   closed: boolean;
+}
+
+/** The recording a transcript was made from, for transcripts of files. */
+export interface Source {
+  name: string; // the file's name, e.g. "Interview.m4a"
+  duration: number | null; // seconds, when the file says
+  done: number; // how far into the recording it's transcribed (seconds)
+  finished: boolean;
+  start: number; // the part to transcribe, in seconds into the recording
+  end: number | null; // null: to the end
+  chosen: boolean; // false while it waits for the part to be chosen
 }
 
 export interface Session {
@@ -26,6 +41,9 @@ export interface Session {
   inputs: string[];
   txt_name: string;
   archived: boolean; // kept, but left out of the list of meetings
+  kind: Kind;
+  source: Source | null; // set for transcripts of recording files
+  draft: boolean; // a file's transcript not yet saved to the transcripts folder
   blocks: Block[];
   live: boolean;
   elapsed: number;
@@ -42,13 +60,41 @@ export interface MeetingSummary {
   words: number;
   txt_name: string;
   archived: boolean;
+  kind: Kind;
+  source: string | null; // the recording file's name, for transcripts of files
+  draft: boolean; // not saved to the transcripts folder yet
   preview: string; // the first words, for untitled meetings
+}
+
+/** Where a recording file is in the queue: waiting for the part to transcribe
+ * to be chosen, waiting its turn, waiting for a meeting being recorded to stop
+ * (without a graphics card), being transcribed, or failed. */
+export type FileState =
+  | 'ready'
+  | 'queued'
+  | 'waiting'
+  | 'transcribing'
+  | 'failed';
+
+/** A recording file in the list of those being transcribed (see files.py). */
+export interface FileJob {
+  id: string; // its transcript's id
+  title: string;
+  name: string;
+  state: FileState;
+  duration: number | null;
+  done: number;
+  seconds_left: number | null;
+  error: string;
+  has_text: boolean;
+  has_levels: boolean; // its loudness throughout has been measured, to draw it
 }
 
 export interface Settings {
   microphone: string; // "default", "off", or a device name
   computer_audio: string;
   vocabulary: string;
+  kind: Kind; // what a new recording is
   tidy_speech: 'on' | 'off'; // leave out ums, stutters and pauses
 }
 
@@ -119,4 +165,13 @@ export interface ServerEvents {
   levels: { levels: number[] };
   meetings_changed: Record<string, never>;
   deleted: { session_id: string };
+  files: { files: FileJob[] };
+  file_finished: {
+    session_id: string;
+    name: string;
+    path: string; // empty for a draft
+    draft: boolean;
+    seconds: number;
+  };
+  file_failed: { session_id: string; name: string; message: string };
 }

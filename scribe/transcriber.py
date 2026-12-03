@@ -5,6 +5,7 @@ from __future__ import annotations
 import ctypes
 import logging
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -25,6 +26,33 @@ _HALLUCINATIONS = re.compile(
     r"|transcribed by|transcription by|copyright ©",
     re.IGNORECASE,
 )
+
+
+# What Whisper says over silence when it has to say something. Only dropped
+# where the audio really is silent (see _silent), as people say these too.
+_STOCK_PHRASES = frozenset({"thank you", "thank you very much", "thanks", "all right", "bye", "you", "okay"})
+# A half second this quiet has no speech in it: in recordings made across a
+# classroom, the quietest real phrase still reached -45 dBFS somewhere.
+SILENT_DBFS = -50.0
+
+
+def _silent(audio: np.ndarray, start: float, end: float) -> bool:
+    """Whether no half second between ``start`` and ``end`` (seconds) is as loud as speech."""
+    window = SAMPLE_RATE // 2
+    span = audio[int(start * SAMPLE_RATE) : max(int(end * SAMPLE_RATE), int(start * SAMPLE_RATE) + window)]
+    if span.size < window:
+        return False
+    total = np.concatenate([[0.0], np.cumsum(np.square(span, dtype=np.float64))])
+    loudest = float((total[window:] - total[:-window]).max()) / window  # mean power of the loudest half second
+    return 10 * np.log10(loudest + 1e-12) < SILENT_DBFS
+
+
+def _invented(segment) -> bool:
+    """Whether a faster-whisper segment is Whisper making something up from silence or noise."""
+    text = segment.text.strip()
+    if not text or _HALLUCINATIONS.search(text):
+        return True
+    return segment.no_speech_prob > 0.8 and segment.avg_logprob < -0.8
 
 
 def preload_cuda_libraries() -> None:
@@ -152,15 +180,43 @@ class Transcriber:
             without_timestamps=not timestamps,
             vad_filter=False,
         )
-        results = []
+        return [Segment(s.start, s.end, s.text.strip()) for s in segments if not _invented(s)]
+
+    def transcribe_file(self, audio: np.ndarray, prompt: str = "", hotwords: str = "") -> Iterator[Segment]:
+        """Transcribe minutes of 16 kHz audio from a recording file, a phrase at a time.
+
+        Whisper works through it in 30-second windows, each starting where the
+        last one's speech ended, and the phrases of each window come out as soon
+        as it's done. Every window is transcribed, rather than only where a
+        speech detector hears speech: in recordings made at a distance (a
+        lecture, a room) it misses quiet voices that Whisper can still make out.
+        ``prompt`` (recent text) is shown with the first window, ``hotwords``
+        (names and terms) with every window.
+        """
+        if self._model is None:
+            raise RuntimeError("The speech model isn't loaded yet")
+        segments, _info = self._model.transcribe(
+            audio,
+            language=self.language,
+            beam_size=5,
+            temperature=(0.0, 0.2, 0.4, 0.6),
+            # Each window starts afresh: carrying text over lets one mistake
+            # repeat for minutes, and the live transcript does the same.
+            condition_on_previous_text=False,
+            initial_prompt=prompt or None,
+            hotwords=hotwords or None,
+            without_timestamps=False,
+            vad_filter=False,
+        )
         for segment in segments:
             text = segment.text.strip()
-            if not text or _HALLUCINATIONS.search(text):
+            if _invented(segment):
                 continue
-            if segment.no_speech_prob > 0.8 and segment.avg_logprob < -0.8:
-                continue
-            results.append(Segment(segment.start, segment.end, text))
-        return results
+            if re.sub(r"[^\w' ]", "", text.lower()).strip() in _STOCK_PHRASES and _silent(
+                audio, segment.start, segment.end
+            ):
+                continue  # "Thank you." over a silent stretch
+            yield Segment(segment.start, segment.end, text)
 
 
 class SpeechDetector:

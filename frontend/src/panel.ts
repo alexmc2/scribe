@@ -3,13 +3,47 @@
 
 import { api } from './api.js';
 import { copyTranscript } from './copying.js';
+import { renderDraft } from './drafts.js';
 import { ui } from './dom.js';
 import { homePath } from './format.js';
 import { renderPickers, setLevels } from './inputs.js';
 import { archiveMeeting, forgetMeeting } from './meetings.js';
-import { recordingOrPaused, store } from './state.js';
+import { renderAll } from './render.js';
+import { jobFor, recordingOrPaused, shownKind, store } from './state.js';
 import { act, toast } from './toast.js';
-import type { Session } from './types.js';
+import type { Kind, Session } from './types.js';
+
+const KIND_HINTS: Record<Kind, string> = {
+  meeting:
+    'Shows when each paragraph was said and who said it. Copies and files have them too.',
+  notes:
+    'Just the words, with no times or names, on screen, when copied and in the file. Good for dictating.',
+};
+
+/** The Meeting / Notes switch, and the page laid out to match. */
+function renderKind(): void {
+  const kind = shownKind();
+  ui.sheet.dataset.kind = kind;
+  for (const button of ui.kindPicker.querySelectorAll<HTMLElement>(
+    '[data-kind]',
+  )) {
+    button.setAttribute('aria-checked', String(button.dataset.kind === kind));
+  }
+  ui.kindHint.textContent = KIND_HINTS[kind];
+  ui.title.placeholder =
+    kind === 'notes' ? 'Untitled notes' : 'Untitled meeting';
+}
+
+/** Make the shown recording a meeting or notes, and new recordings the same. */
+async function setKind(kind: Kind): Promise<void> {
+  const id = store.shown?.id;
+  await api('/api/kind', id ? { kind, id } : { kind });
+  for (const session of new Set([store.shown, store.live])) {
+    if (session && session.id === id) session.kind = kind;
+  }
+  if (store.engine) store.engine.settings.kind = kind;
+  renderAll();
+}
 
 /** Model status, saved input choices, names and terms, and tidying. */
 export function renderSettings(): void {
@@ -32,12 +66,14 @@ export function renderSettings(): void {
     ui.vocabSave.disabled = true;
   }
   ui.tidyToggle.checked = engine.settings.tidy_speech !== 'off';
+  renderKind();
   ui.folderButton.title = `Open ${homePath(engine.folder ?? '')}`;
   if (!recordingOrPaused()) setLevels([]);
 }
 
 /** Where the shown meeting's file is, with export and delete. */
 export function renderFile(): void {
+  renderDraft();
   const session = store.shown;
   ui.fileSection.hidden = !session;
   if (!session) return;
@@ -46,23 +82,60 @@ export function renderFile(): void {
   )) {
     link.href = `/api/meetings/${session.id}/export.${link.dataset.export}`;
   }
-  ui.filePath.textContent = session.path
-    ? homePath(session.path)
-    : `Saved to ${homePath(store.engine?.folder ?? '')} once the first words are transcribed.`;
+  const folder = homePath(store.engine?.folder ?? '');
+  const draft = session.draft;
+  ui.filePath.textContent = draft
+    ? `Not saved yet. Once you save it, it goes in ${folder}.`
+    : session.path
+      ? homePath(session.path)
+      : `Saved to ${folder} once the first words are transcribed.`;
   const isRecording = session.id === store.live?.id && recordingOrPaused();
+  const job = jobFor(session.id);
+  const waiting = job?.state === 'ready';
+  // Nothing to copy or download before it's transcribed, nor to show before it's saved.
+  for (const item of ui.fileSection.querySelectorAll<HTMLElement>(
+    '[data-export]',
+  )) {
+    item.hidden = waiting || (draft && item.dataset.export === 'reveal');
+  }
+  const transcribing = !!job && job.state !== 'failed' && !waiting;
   ui.archiveButton.textContent = session.archived
     ? 'Unarchive meeting'
     : 'Archive meeting';
-  ui.archiveButton.disabled = isRecording && !session.archived;
-  ui.archiveButton.title = ui.archiveButton.disabled
+  ui.archiveButton.disabled =
+    (isRecording || transcribing || waiting || draft) && !session.archived;
+  ui.archiveButton.title = isRecording
     ? 'Stop recording before archiving this meeting.'
-    : session.archived
-      ? 'Put it back in the list of meetings.'
-      : 'Keep it, but take it out of the list of meetings.';
+    : transcribing || waiting
+      ? 'Wait until it’s transcribed before archiving it.'
+      : draft
+        ? 'Save it before archiving it.'
+        : session.archived
+          ? 'Put it back in the list of meetings.'
+          : 'Keep it, but take it out of the list of meetings.';
   ui.deleteButton.disabled = isRecording;
   ui.deleteButton.title = isRecording
     ? 'Stop recording before deleting this meeting.'
     : '';
+  ui.deleteButton.textContent = waiting
+    ? 'Remove recording'
+    : transcribing
+      ? 'Stop and delete'
+      : draft
+        ? 'Delete transcript'
+        : 'Delete meeting';
+  ui.deleteQuestion.textContent = waiting
+    ? 'Remove this recording from Scribe? It hasn’t been transcribed.'
+    : transcribing
+      ? 'Stop transcribing, and move what’s done so far to the Trash?'
+      : draft
+        ? 'Move this unsaved transcript to the Trash?'
+        : 'Move this meeting and its transcript file to the Trash?';
+  ui.deleteYes.textContent = waiting
+    ? 'Remove'
+    : transcribing
+      ? 'Stop and delete'
+      : 'Move to Trash';
   if (isRecording) hideDeleteConfirm();
 }
 
@@ -143,12 +216,29 @@ export function initPanel(): void {
       void act(ui.deleteYes, async () => {
         const session = store.shown;
         if (!session) return;
-        await api(`/api/meetings/${session.id}/delete`, {});
+        const answer = await api<{ result?: string }>(
+          `/api/meetings/${session.id}/delete`,
+          {},
+        );
         hideDeleteConfirm();
         forgetMeeting(session.id);
-        toast('Moved to the Trash.');
+        toast(
+          answer.result !== 'discarded'
+            ? 'Moved to the Trash.'
+            : session.source?.chosen === false
+              ? `Removed “${session.source.name}”.`
+              : 'Stopped. Nothing had been transcribed yet.',
+        );
       }),
   );
+
+  ui.kindPicker.addEventListener('click', (event) => {
+    const button = (event.target as Element).closest<HTMLElement>(
+      '[data-kind]',
+    );
+    const kind = button?.dataset.kind as Kind | undefined;
+    if (kind && kind !== shownKind()) void act(null, () => setKind(kind));
+  });
 
   ui.vocabText.addEventListener('input', () => {
     ui.vocabSave.disabled =
