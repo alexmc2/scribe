@@ -56,6 +56,50 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* How far along a recording file's transcript is, under the line above. */
+.doc-progress {
+  max-width: 24rem;
+  height: 4px;
+  margin-top: 0.85rem;
+  border-radius: 2px;
+  background: var(--border-strong);
+  overflow: hidden;
+}
+.doc-progress i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text);
+  transition: width 0.4s ease-out;
+}
+
+/* A recording's transcript before it's saved: what to do, and the button to do it. */
+.draft-bar {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: 46rem;
+  margin-top: 1rem;
+  padding: 0.75rem 0.75rem 0.75rem 1rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+}
+.draft-bar p {
+  flex: 1;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.draft-bar strong {
+  color: var(--text);
+  font-weight: 600;
+}
+.draft-bar .button {
+  flex: none;
+}
+
 .meta .save-failed {
   color: var(--red);
   font-weight: 500;
@@ -194,6 +238,23 @@
   color: var(--text);
 }
 
+/* Cutting is only for drafts, and there's nothing before the first paragraph
+   or after the last. Set a little apart from copying and naming. */
+.row-tool[data-tool^="cut"] {
+  display: none;
+}
+.sheet[data-draft="true"] .row-tool[data-tool^="cut"] {
+  display: grid;
+}
+.sheet[data-draft="true"] .row:first-child .row-tool[data-tool="cut-before"],
+.sheet[data-draft="true"] .row:last-child .row-tool[data-tool="cut-after"] {
+  display: none;
+}
+.row-tool[data-tool="cut-before"],
+.row:first-child .row-tool[data-tool="cut"] {
+  margin-top: 0.375rem;
+}
+
 .row.flash .text {
   animation: settle 1s ease-out;
 }
@@ -246,6 +307,28 @@
   color: var(--text-muted);
 }
 
+.empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.empty-hint {
+  margin: 0.85rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-faint);
+}
+
+/* At the end of a recording file's transcript while more is on its way. Not
+   red, and no caret: nothing is being recorded. */
+.live.file .live-dot {
+  background: var(--text-faint);
+  animation: none;
+}
+.live.file .preview::after {
+  display: none;
+}
+
 .jump {
   position: sticky;
   bottom: 1rem;
@@ -295,6 +378,15 @@
     border-radius: 8px;
     background: var(--bg);
     box-shadow: var(--pop-shadow);
+  }
+  .row-tool[data-tool="cut-before"],
+  .row:first-child .row-tool[data-tool="cut"] {
+    margin-top: 0;
+    margin-left: 0.375rem;
+  }
+  .draft-bar {
+    flex-direction: column;
+    align-items: stretch;
   }
 }
 

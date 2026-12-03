@@ -2,7 +2,9 @@
 // for live updates. Modules only define things; everything starts here.
 
 import { initCopying } from './copying.js';
+import { initDrafts } from './drafts.js';
 import { initEditing } from './editing.js';
+import { initFiles } from './files.js';
 import { initHeader, renderStatus } from './header.js';
 import { initInputs } from './inputs.js';
 import { initLayout } from './layout.js';
@@ -13,6 +15,7 @@ import { renderAll } from './render.js';
 import { initSpeakers } from './speakers.js';
 import { store } from './state.js';
 import { initTranscript } from './transcript.js';
+import { initTrim } from './trim.js';
 
 initInputs();
 initLayout();
@@ -23,6 +26,9 @@ initSpeakers();
 initCopying();
 initMeetings();
 initPanel();
+initFiles();
+initDrafts();
+initTrim();
 
 // The recording clock in the top bar.
 setInterval(() => {

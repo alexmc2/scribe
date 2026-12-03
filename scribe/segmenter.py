@@ -79,6 +79,15 @@ def _full_sentences(text: str) -> str:
     return " ".join(s for s in sentences if len(s.split()) >= 5)
 
 
+def context_prompt(context: str) -> str:
+    """The end of the recent text, as shown to Whisper to keep its style and spelling."""
+    prompt = _full_sentences(context)[-PROMPT_CHARS:]
+    # Start at a word boundary.
+    if len(prompt) >= PROMPT_CHARS and " " in prompt:
+        prompt = prompt.split(" ", 1)[1]
+    return prompt
+
+
 class Segmenter:
     def __init__(
         self,
@@ -232,11 +241,8 @@ class Segmenter:
         parts = []
         if self.vocabulary:
             parts.append(f"Names and terms: {self.vocabulary}.")
-        context = _full_sentences(self.context)[-PROMPT_CHARS:]
+        context = context_prompt(self.context)
         if context:
-            # Start the context at a word boundary.
-            if len(context) >= PROMPT_CHARS and " " in context:
-                context = context.split(" ", 1)[1]
             parts.append(context)
         return " ".join(parts)
 

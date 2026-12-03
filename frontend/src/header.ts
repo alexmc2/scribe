@@ -11,10 +11,17 @@ import {
   secondsFormat,
   wordCount,
 } from './format.js';
+import { jobSentence, percentDone } from './files.js';
 import { applySnapshot } from './live.js';
 import { openMeeting } from './meetings.js';
 import { renderFile } from './panel.js';
-import { recordingOrPaused, showingLive, shownKind, store } from './state.js';
+import {
+  jobFor,
+  recordingOrPaused,
+  showingLive,
+  shownKind,
+  store,
+} from './state.js';
 import { act, toast } from './toast.js';
 import type { RecorderState, Session, Snapshot } from './types.js';
 
@@ -36,12 +43,16 @@ export function renderStatus(): void {
   const title =
     store.shown?.title ||
     (shownKind() === 'notes' ? 'Untitled notes' : 'Untitled meeting');
+  const job = jobFor(store.shown?.id);
+  const percent = job?.state === 'transcribing' ? percentDone(job) : null;
   document.title =
     state === 'recording'
       ? `● ${title} – Scribe`
-      : store.shown
-        ? `${title} – Scribe`
-        : 'Scribe';
+      : percent !== null
+        ? `${percent}% ${title} – Scribe`
+        : store.shown
+          ? `${title} – Scribe`
+          : 'Scribe';
 }
 
 const PRIMARY_LABELS: Partial<Record<RecorderState, string>> = {
@@ -68,6 +79,26 @@ export function renderHeader(): void {
   renderMeta();
 }
 
+/** For a recording file's transcript: what it's from, and how far along it is. */
+function fileMeta(session: Session): string {
+  const source = session.source!;
+  const length = source.duration ? `, ${duration(source.duration)}` : '';
+  const trimmed = source.chosen && (source.start > 0 || source.end !== null);
+  const stop = source.end ?? source.duration;
+  const part =
+    trimmed && stop !== null
+      ? `, the part from ${offset(source.start)} to ${offset(stop)}`
+      : '';
+  const from = `From ${source.name}${length}${part}.`;
+  const job = jobFor(session.id);
+  if (job) return `${from} ${jobSentence(job)}`;
+  if (!source.finished)
+    return `${from} Transcribed up to ${offset(source.done)}, then stopped.`;
+  const started = new Date(session.started_at);
+  const when = `${fullDayFormat.format(started)}, ${clockFormat.format(started)}`;
+  return `${from} Transcribed ${when}. ${wordCount(session).toLocaleString()} words.`;
+}
+
 /** The line under the title: when the meeting was, and when it was last saved. */
 export function renderMeta(): void {
   const session = store.shown;
@@ -75,7 +106,9 @@ export function renderMeta(): void {
   if (!session) return;
   const started = new Date(session.started_at);
   const when = fullDayFormat.format(started);
-  if (showingLive() && recordingOrPaused()) {
+  if (session.source) {
+    ui.meta.append(fileMeta(session));
+  } else if (showingLive() && recordingOrPaused()) {
     ui.meta.append(`${when}. Started at ${clockFormat.format(started)}.`);
   } else {
     const ended = session.ended_at

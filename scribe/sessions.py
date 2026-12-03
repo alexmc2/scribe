@@ -5,6 +5,8 @@ Every meeting lives in exactly two files, both rewritten in place on each save:
     <folder>/.scribe/<id>.json              the data Scribe reads back
     <folder>/<date> <time> <title>.txt      a readable copy, renamed with the title
 
+A transcript of a recording file is kept the same way (see files.py).
+
 Writes go to a temporary file first and are then swapped in, so a crash or
 power cut mid-save leaves the previous version intact rather than a torn file.
 """
@@ -87,6 +89,58 @@ class Block:
 
 
 @dataclass
+class Source:
+    """The recording a transcript was made from, when it's a file rather than live."""
+
+    name: str  # the file's name, e.g. "Interview.m4a"
+    duration: float | None  # seconds of audio, when the file says
+    done: float = 0.0  # how far into the recording it's transcribed (seconds); work resumes from here
+    finished: bool = False
+    # The part to transcribe, in seconds into the recording: all of it unless
+    # the user trimmed it. Times in the transcript stay times in the recording.
+    start: float = 0.0
+    end: float | None = None  # None: to the end
+    chosen: bool = True  # False while it waits for the user to choose the part and start it
+
+    @property
+    def stop(self) -> float | None:
+        """Where transcribing stops, in seconds into the recording, if known."""
+        return self.end if self.end is not None else self.duration
+
+    def length(self) -> float | None:
+        """How long the part being transcribed is, if known."""
+        stop = self.stop
+        return None if stop is None else max(0.0, stop - self.start)
+
+    def trimmed(self) -> bool:
+        return self.start > 0 or self.end is not None
+
+    def to_dict(self) -> dict:
+        return {
+            "name": self.name,
+            "duration": round(self.duration, 2) if self.duration is not None else None,
+            "done": round(self.done, 2),
+            "finished": self.finished,
+            "start": round(self.start, 2),
+            "end": round(self.end, 2) if self.end is not None else None,
+            "chosen": self.chosen,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> Source:
+        duration, end = data.get("duration"), data.get("end")
+        return cls(
+            name=str(data.get("name", "")),
+            duration=float(duration) if duration is not None else None,
+            done=float(data.get("done", 0.0)),
+            finished=bool(data.get("finished", False)),
+            start=float(data.get("start", 0.0)),
+            end=float(end) if end is not None else None,
+            chosen=bool(data.get("chosen", True)),
+        )
+
+
+@dataclass
 class Session:
     id: str
     started_at: datetime
@@ -101,6 +155,10 @@ class Session:
     speaker_names: dict[str, str | None] = field(default_factory=dict)
     archived: bool = False  # kept, but left out of the list of meetings
     kind: str = "meeting"  # one of KINDS
+    source: Source | None = None  # set for transcripts of recording files
+    # Not saved yet: kept by Scribe, but not written to the transcripts folder
+    # until the user has trimmed and corrected it and chosen to save it.
+    draft: bool = False
     dirty: bool = False
     lock: threading.RLock = field(default_factory=threading.RLock, repr=False, compare=False)
 
@@ -109,6 +167,13 @@ class Session:
         return self.title or ("Untitled notes" if self.kind == "notes" else "Untitled meeting")
 
     def elapsed(self) -> float:
+        """How long the meeting lasted, or the recording runs."""
+        if self.source is not None:
+            length = self.source.length()
+            if length is not None:
+                return length
+            last = self.blocks[-1].end if self.blocks else 0.0
+            return max(self.source.done, last) - self.source.start
         end = self.ended_at or now_local()
         return max(0.0, (end - self.started_at).total_seconds())
 
@@ -172,6 +237,22 @@ class Session:
             self.dirty = True
             return changed
 
+    def cut(self, block_ids: set[int]) -> list[Block]:
+        """Take paragraphs out, returning them so the cut can be undone."""
+        with self.lock:
+            removed = [block for block in self.blocks if block.id in block_ids]
+            self.blocks = [block for block in self.blocks if block.id not in block_ids]
+            self.dirty = True
+            return removed
+
+    def put_back(self, blocks: list[Block]) -> None:
+        """Undo a cut: return paragraphs to their places, skipping any still there."""
+        with self.lock:
+            present = {block.id for block in self.blocks}
+            self.blocks.extend(block for block in blocks if block.id not in present)
+            self.blocks.sort(key=lambda block: (block.start, block.id))
+            self.dirty = True
+
     def get_block(self, block_id: int) -> Block:
         for block in self.blocks:
             if block.id == block_id:
@@ -186,6 +267,11 @@ class Session:
     def set_archived(self, archived: bool) -> None:
         with self.lock:
             self.archived = archived
+            self.dirty = True
+
+    def set_draft(self, draft: bool) -> None:
+        with self.lock:
+            self.draft = draft
             self.dirty = True
 
     def set_kind(self, kind: str) -> None:
@@ -218,12 +304,15 @@ class Session:
                 "speaker_names": dict(self.speaker_names),
                 "archived": self.archived,
                 "kind": self.kind,
+                "source": self.source.to_dict() if self.source else None,
+                "draft": self.draft,
                 "blocks": [block.to_dict() for block in self.blocks],
             }
 
     @classmethod
     def from_dict(cls, data: dict) -> Session:
         ended = data.get("ended_at")
+        source = data.get("source")
         return cls(
             id=data["id"],
             title=data.get("title", ""),
@@ -235,6 +324,8 @@ class Session:
             speaker_names=dict(data.get("speaker_names") or {}),
             archived=bool(data.get("archived", False)),
             kind=data.get("kind") if data.get("kind") in KINDS else "meeting",
+            source=Source.from_dict(source) if isinstance(source, dict) else None,
+            draft=bool(data.get("draft", False)),
             blocks=[Block.from_dict(b) for b in data.get("blocks", [])],
         )
 
@@ -249,7 +340,21 @@ def _speaker_prefix(block: Block) -> str:
 
 def _date_line(session: Session) -> str:
     start = session.started_at
-    line = f"{start:%A} {start.day} {start:%B %Y}, {start:%H:%M}"
+    day = f"{start:%A} {start.day} {start:%B %Y}"
+    if session.source is not None:
+        # When it was recorded isn't known reliably, so say what it is and when it was transcribed.
+        source = session.source
+        details = []
+        if source.trimmed() and source.stop is not None:
+            details.append(f"{format_offset(source.start)} to {format_offset(source.stop)}")
+        if source.length() is not None:
+            details.append(f"{round(session.elapsed() / 60)} min")
+        part = f" ({', '.join(details)})" if details else ""
+        line = f"Transcribed from {source.name}{part} on {day}"
+        if not session.source.finished:
+            line += f" (transcribed up to {format_offset(session.source.done)} so far)"
+        return line
+    line = f"{day}, {start:%H:%M}"
     if session.ended_at:
         minutes = round(session.elapsed() / 60)
         line += f" to {session.ended_at:%H:%M} ({minutes} min)"
@@ -340,11 +445,17 @@ class SessionStore:
         """Write the meeting to its two files and return the readable one's path.
 
         A meeting with nothing transcribed yet isn't written, so starting and
-        stopping without anyone speaking leaves no empty files behind.
+        stopping without anyone speaking leaves no empty files behind. A
+        recording file's transcript is kept straight away, so it can carry on
+        after a restart, but while it's a draft only in Scribe's own folder:
+        it reaches the transcripts folder when the user saves it.
         """
         with self._lock:
-            if not session.has_text() and not session.txt_name:
+            if not session.has_text() and not session.txt_name and session.source is None:
                 session.dirty = False
+                return None
+            if session.draft:
+                self._save_draft_locked(session)
                 return None
             return self._save_locked(session)
 
@@ -402,6 +513,16 @@ class SessionStore:
             with contextlib.suppress(FileNotFoundError):
                 (self.folder / old_name).unlink()
         return self.folder / new_name
+
+    def _save_draft_locked(self, session: Session) -> None:
+        with session.lock:
+            session.dirty = False
+            data = json.dumps(session.to_dict(), ensure_ascii=False, indent=1)
+        try:
+            write_atomic(self._json_path(session.id), data)
+        except BaseException:
+            session.dirty = True
+            raise
 
     def _txt_name_for(self, session: Session) -> str:
         stem = f"{session.started_at:%Y-%m-%d %H.%M} {_safe_filename(session.title) or session.kind.capitalize()}"
@@ -465,9 +586,11 @@ def summarize(session: Session) -> dict:
         return {
             "id": session.id,
             "title": session.title,
+            "source": session.source.name if session.source else None,
+            "draft": session.draft,
             "started_at": session.started_at.isoformat(timespec="seconds"),
             "ended_at": session.ended_at.isoformat(timespec="seconds") if session.ended_at else None,
-            "duration": round(session.elapsed() if session.ended_at else last_end),
+            "duration": round(session.elapsed() if session.ended_at or session.source else last_end),
             "words": session.word_count(),
             "txt_name": session.txt_name,
             "archived": session.archived,

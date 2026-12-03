@@ -28,6 +28,46 @@
   z-index: 5;
 }
 
+/* Shown while files are dragged over the window: drop them to transcribe. */
+.dropzone {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: color-mix(in srgb, var(--bg) 78%, transparent);
+  backdrop-filter: blur(6px);
+  pointer-events: none; /* drag events go to the page underneath (see files.ts) */
+}
+
+.dropzone-card {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  width: min(26rem, 100%);
+  padding: 2.5rem 2rem;
+  border: 1.5px dashed var(--text-faint);
+  border-radius: 16px;
+  background: var(--bg);
+  text-align: center;
+  box-shadow: var(--pop-shadow);
+}
+.dropzone-card svg {
+  margin-bottom: 0.5rem;
+  color: var(--text-muted);
+}
+.dropzone-card p {
+  margin: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.dropzone-card span {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+
 /* The sidebar's and panel's columns slide shut rather than vanishing (see
    sidebar.css and panel.css). */
 @media (min-width: 761px) {

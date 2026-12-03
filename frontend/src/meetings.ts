@@ -64,7 +64,11 @@ function showArchived(show: boolean): void {
 
 export function renderMeetings(): void {
   const groups = new Map<string, MeetingSummary[]>();
+  // Transcripts still to be checked over and saved come first, apart.
+  const drafts = store.meetings.filter((m) => m.draft);
+  if (drafts.length) groups.set('Not saved', drafts);
   for (const meeting of store.meetings) {
+    if (meeting.draft) continue;
     const label = dayLabel(new Date(meeting.started_at));
     groups.set(label, [...(groups.get(label) ?? []), meeting]);
   }
@@ -136,6 +140,12 @@ function meetingItem(meeting: MeetingSummary): HTMLElement {
       dot,
       `${started}, ${store.engine?.state === 'paused' ? 'paused' : 'recording'}`,
     );
+  } else if (meeting.source) {
+    // A transcript of a recording file: how long the recording is.
+    meta.insertAdjacentHTML('afterbegin', icon('file', 'icon', 13, 1.6));
+    meta.append(duration(meeting.duration));
+    if (meeting.draft) meta.append(', not saved yet');
+    item.title = `${item.title} (from ${meeting.source})`;
   } else {
     meta.append(`${started}, ${duration(meeting.duration)}`);
   }
@@ -146,7 +156,7 @@ function meetingItem(meeting: MeetingSummary): HTMLElement {
   const wrapper = document.createElement('div');
   wrapper.className = 'meeting-item';
   wrapper.append(item);
-  if (!isLive) {
+  if (!isLive && !meeting.draft) {
     // Archive (or bring back) without opening it, from a button shown on hover.
     const archive = !meeting.archived;
     const action = document.createElement('button');

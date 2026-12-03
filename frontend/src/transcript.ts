@@ -6,10 +6,12 @@ import { cancelEdit } from './editing.js';
 import { offset, secondsFormat } from './format.js';
 import { icon } from './icons.js';
 import { cancelNaming } from './speakers.js';
-import { showingLive, store } from './state.js';
+import { jobFor, showingLive, store } from './state.js';
 import type { Block } from './types.js';
 
-function toolButton(tool: 'copy' | 'name', label: string): HTMLButtonElement {
+type Tool = 'copy' | 'name' | 'cut-before' | 'cut' | 'cut-after';
+
+function toolButton(tool: Tool, label: string): HTMLButtonElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'row-tool';
@@ -44,12 +46,16 @@ function blockRow(block: Block): HTMLElement {
   words.spellcheck = false;
   words.setAttribute('role', 'textbox');
   words.setAttribute('aria-label', `Paragraph at ${offset(block.start)}`);
-  // Shown beside the paragraph on hover: copy it, and name who spoke when no one is.
+  // Shown beside the paragraph on hover: copy it, and name who spoke when no
+  // one is. In a draft, also cut it, or everything before or after it (drafts.ts).
   const tools = document.createElement('span');
   tools.className = 'row-tools';
   tools.append(
     toolButton('copy', 'Copy paragraph'),
     toolButton('name', 'Add who said this'),
+    toolButton('cut-before', 'Cut everything before this'),
+    toolButton('cut', 'Cut this paragraph'),
+    toolButton('cut-after', 'Cut everything after this'),
   );
   text.append(speaker, words, tools);
   row.append(stamp, text);
@@ -61,7 +67,10 @@ export function fillRow(row: HTMLElement, block: Block): void {
   const stamp = child<HTMLTimeElement>(row, 'time');
   const words = child(row, '.words');
   stamp.textContent = offset(block.start);
-  if (store.shown) {
+  stamp.removeAttribute('datetime');
+  stamp.title = '';
+  // A recording file's times are into the recording; when it was made isn't known.
+  if (store.shown && !store.shown.source) {
     const at = new Date(
       new Date(store.shown.started_at).getTime() + block.start * 1000,
     );
@@ -125,12 +134,30 @@ export function renderEmpty(): void {
   const session = store.shown;
   let message = '';
   let offerStart = false;
-  if (!engine || engine.state === 'loading') {
+  const job = jobFor(session?.id);
+  if (session?.source && !session.blocks.some((b) => b.text)) {
+    // A file's transcript: the model may still be loading, and that's fine.
+    message = !job
+      ? 'No speech was found in this recording.'
+      : job.state === 'ready'
+        ? '' // the part to transcribe is being chosen (trim.ts)
+        : job.state === 'transcribing'
+          ? `Transcribing ${session.source.name}. Paragraphs appear here as they’re worked out.`
+          : job.state === 'failed'
+            ? `Couldn’t transcribe ${session.source.name}: ${job.error}`
+            : engine?.state === 'loading'
+              ? 'Waiting for the speech model to load.'
+              : job.state === 'waiting'
+                ? 'Waiting for the recording to stop: without a graphics card, Scribe does one at a time.'
+                : 'Waiting for the file before it to be transcribed.';
+  } else if (!engine || engine.state === 'loading') {
     message = engine?.message || 'Loading the speech model…';
   } else if (engine.state === 'error') {
     message = engine.message;
   } else if (!session) {
-    message = engine.message || 'Start recording to begin a new transcript.';
+    message =
+      engine.message ||
+      'Start recording to begin a new transcript, or transcribe a recording you already have.';
     offerStart = engine.state === 'ready';
   } else if (!session.blocks.some((b) => b.text)) {
     if (showingLive() && engine.state === 'recording') {
@@ -146,14 +173,27 @@ export function renderEmpty(): void {
   ui.emptyText.textContent = message;
   ui.empty.hidden = !message;
   ui.emptyButton.hidden = !offerStart;
+  ui.emptyFileButton.hidden = !offerStart;
+  ui.emptyHint.hidden = !offerStart;
   ui.copyAllButton.hidden = !session?.blocks.some((b) => b.text);
 }
 
-/** The faint line at the end showing words still being worked out. */
+/** The faint line at the end showing words still being worked out: a
+ * meeting's live words, or a note that more of a file's text is coming. */
 export function renderPreview(): void {
   const live = showingLive() && store.engine?.state === 'recording';
-  ui.liveRow.hidden = !live;
-  ui.preview.textContent = live ? store.preview : '';
+  const job = jobFor(store.shown?.id);
+  const file =
+    !live &&
+    job?.state === 'transcribing' &&
+    !!store.shown?.blocks.some((b) => b.text);
+  ui.liveRow.hidden = !live && !file;
+  ui.liveRow.classList.toggle('file', file);
+  ui.preview.textContent = live
+    ? store.preview
+    : file
+      ? 'Transcribing the rest…'
+      : '';
   if (live) scrollToEnd();
 }
 

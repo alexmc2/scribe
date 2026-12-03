@@ -161,14 +161,15 @@ def names_in(vocabulary: str) -> frozenset[str]:
     return frozenset(_bare(word) for word in re.split(r"[\s,;]+", vocabulary) if word)
 
 
-def tidy_speech(text: str, names: frozenset[str] = frozenset()) -> str:
+def tidy_speech(text: str, names: frozenset[str] = frozenset(), carries_on: bool = False) -> str:
     """Remove fillers, stutters and needless pauses from transcribed speech.
 
     ``names`` (lowercase, see :func:`names_in`) are never lowercased. Text that
     starts with a pause ("...by turning it") carries on an earlier sentence, so
-    its first word isn't capitalised.
+    its first word isn't capitalised; ``carries_on`` says the same of text that
+    continues a sentence for another reason.
     """
-    carries_on = bool(re.match(rf"\s*{_DOTS}", text))
+    carries_on = carries_on or bool(re.match(rf"\s*{_DOTS}", text))
     text = _PAUSE_RUN.sub(_one_pause, text)
     words = [list(_split(token)) for token in text.split()]
     words = _drop_fillers(words)

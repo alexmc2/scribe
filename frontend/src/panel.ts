@@ -3,12 +3,13 @@
 
 import { api } from './api.js';
 import { copyTranscript } from './copying.js';
+import { renderDraft } from './drafts.js';
 import { ui } from './dom.js';
 import { homePath } from './format.js';
 import { renderPickers, setLevels } from './inputs.js';
 import { archiveMeeting, forgetMeeting } from './meetings.js';
 import { renderAll } from './render.js';
-import { recordingOrPaused, shownKind, store } from './state.js';
+import { jobFor, recordingOrPaused, shownKind, store } from './state.js';
 import { act, toast } from './toast.js';
 import type { Kind, Session } from './types.js';
 
@@ -72,6 +73,7 @@ export function renderSettings(): void {
 
 /** Where the shown meeting's file is, with export and delete. */
 export function renderFile(): void {
+  renderDraft();
   const session = store.shown;
   ui.fileSection.hidden = !session;
   if (!session) return;
@@ -80,23 +82,60 @@ export function renderFile(): void {
   )) {
     link.href = `/api/meetings/${session.id}/export.${link.dataset.export}`;
   }
-  ui.filePath.textContent = session.path
-    ? homePath(session.path)
-    : `Saved to ${homePath(store.engine?.folder ?? '')} once the first words are transcribed.`;
+  const folder = homePath(store.engine?.folder ?? '');
+  const draft = session.draft;
+  ui.filePath.textContent = draft
+    ? `Not saved yet. Once you save it, it goes in ${folder}.`
+    : session.path
+      ? homePath(session.path)
+      : `Saved to ${folder} once the first words are transcribed.`;
   const isRecording = session.id === store.live?.id && recordingOrPaused();
+  const job = jobFor(session.id);
+  const waiting = job?.state === 'ready';
+  // Nothing to copy or download before it's transcribed, nor to show before it's saved.
+  for (const item of ui.fileSection.querySelectorAll<HTMLElement>(
+    '[data-export]',
+  )) {
+    item.hidden = waiting || (draft && item.dataset.export === 'reveal');
+  }
+  const transcribing = !!job && job.state !== 'failed' && !waiting;
   ui.archiveButton.textContent = session.archived
     ? 'Unarchive meeting'
     : 'Archive meeting';
-  ui.archiveButton.disabled = isRecording && !session.archived;
-  ui.archiveButton.title = ui.archiveButton.disabled
+  ui.archiveButton.disabled =
+    (isRecording || transcribing || waiting || draft) && !session.archived;
+  ui.archiveButton.title = isRecording
     ? 'Stop recording before archiving this meeting.'
-    : session.archived
-      ? 'Put it back in the list of meetings.'
-      : 'Keep it, but take it out of the list of meetings.';
+    : transcribing || waiting
+      ? 'Wait until it’s transcribed before archiving it.'
+      : draft
+        ? 'Save it before archiving it.'
+        : session.archived
+          ? 'Put it back in the list of meetings.'
+          : 'Keep it, but take it out of the list of meetings.';
   ui.deleteButton.disabled = isRecording;
   ui.deleteButton.title = isRecording
     ? 'Stop recording before deleting this meeting.'
     : '';
+  ui.deleteButton.textContent = waiting
+    ? 'Remove recording'
+    : transcribing
+      ? 'Stop and delete'
+      : draft
+        ? 'Delete transcript'
+        : 'Delete meeting';
+  ui.deleteQuestion.textContent = waiting
+    ? 'Remove this recording from Scribe? It hasn’t been transcribed.'
+    : transcribing
+      ? 'Stop transcribing, and move what’s done so far to the Trash?'
+      : draft
+        ? 'Move this unsaved transcript to the Trash?'
+        : 'Move this meeting and its transcript file to the Trash?';
+  ui.deleteYes.textContent = waiting
+    ? 'Remove'
+    : transcribing
+      ? 'Stop and delete'
+      : 'Move to Trash';
   if (isRecording) hideDeleteConfirm();
 }
 
@@ -177,10 +216,19 @@ export function initPanel(): void {
       void act(ui.deleteYes, async () => {
         const session = store.shown;
         if (!session) return;
-        await api(`/api/meetings/${session.id}/delete`, {});
+        const answer = await api<{ result?: string }>(
+          `/api/meetings/${session.id}/delete`,
+          {},
+        );
         hideDeleteConfirm();
         forgetMeeting(session.id);
-        toast('Moved to the Trash.');
+        toast(
+          answer.result !== 'discarded'
+            ? 'Moved to the Trash.'
+            : session.source?.chosen === false
+              ? `Removed “${session.source.name}”.`
+              : 'Stopped. Nothing had been transcribed yet.',
+        );
       }),
   );
 

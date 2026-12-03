@@ -1,5 +1,6 @@
-/* The sidebar: brand, search, meetings grouped by day (and the archived
-   ones), folder and theme. */
+/* The sidebar: brand, search, "Transcribe a file" and the files being
+   transcribed, meetings grouped by day (and the archived ones), folder and
+   theme. */
 
 .sidebar {
   display: flex;
@@ -63,6 +64,82 @@
   outline: none;
   border-color: var(--text-faint);
   box-shadow: 0 0 0 3px var(--hover);
+}
+
+/* Adding a recording you already have. */
+.add-file-row {
+  padding: 0 0.75rem 0.5rem;
+}
+.add-file {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  width: 100%;
+  height: 2.125rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s;
+}
+.add-file svg {
+  flex: none;
+  color: var(--text-muted);
+}
+.add-file:hover {
+  background: var(--hover);
+}
+
+/* Files being transcribed: above the meetings, each with how far along it is.
+   A long queue scrolls on its own rather than pushing the meetings away. */
+.jobs {
+  flex: none;
+  max-height: 40vh;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding: 0 0.75rem 0.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.job .meeting:disabled {
+  cursor: default;
+}
+.job .meeting:disabled:hover {
+  background: none;
+}
+
+.job-status {
+  overflow-wrap: anywhere;
+}
+.job[data-state='failed'] .job-status {
+  color: var(--red);
+}
+
+.job-bar {
+  display: block;
+  height: 3px;
+  margin: 0.45rem 0 0.15rem;
+  border-radius: 2px;
+  background: var(--border-strong);
+  overflow: hidden;
+}
+.job-bar i {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--text);
+  transition: width 0.4s ease-out;
+}
+.job[data-state='failed'] .job-bar,
+.job[data-state='ready'] .job-bar {
+  display: none;
 }
 
 .meetings {
@@ -200,6 +277,10 @@
   font-size: 0.78rem;
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
+}
+
+.meeting-meta .icon {
+  flex: none;
 }
 
 .meeting-live {

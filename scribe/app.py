@@ -14,13 +14,16 @@ import signal
 import subprocess
 import sys
 import threading
+import urllib.error
 import urllib.request
 import webbrowser
 from pathlib import Path
+from urllib.parse import quote
 
 from . import audio
 from .engine import ERROR, LOADING, PAUSED, READY, RECORDING, Engine, UserError
 from .events import EventBus
+from .files import FileJobs
 from .server import start_server
 from .sessions import SessionStore, format_offset
 from .settings import Settings
@@ -39,7 +42,16 @@ def default_folder() -> Path:
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="scribe",
-        description="Live meeting transcription with Whisper. Each meeting is saved to one file, updated as you go.",
+        description="Live meeting transcription with Whisper. Each meeting is saved to one file, updated as you go. "
+        "Recordings you already have can be transcribed too.",
+    )
+    parser.add_argument(
+        "recordings",
+        nargs="*",
+        type=Path,
+        metavar="RECORDING",
+        help="audio or video files to transcribe (given to Scribe if it's already running); "
+        "Scribe then doesn't start recording",
     )
     parser.add_argument("--title", default="", help="title for the meeting that starts now")
     parser.add_argument("--no-autostart", action="store_true", help="wait for Start instead of recording straight away")
@@ -70,7 +82,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         default="window",
         help="open the interface in its own window (needs Chrome or Chromium), a browser tab, or not at all",
     )
-    parser.add_argument("--no-web", action="store_true", help="terminal only, without the web interface")
+    parser.add_argument(
+        "--no-web",
+        action="store_true",
+        help="terminal only, without the web interface; with recordings named, quit once they're transcribed",
+    )
     parser.add_argument("--host", default="127.0.0.1", help=argparse.SUPPRESS)
     parser.add_argument("--port", type=int, default=8787)
     parser.add_argument("--verbose", action="store_true", help="log more detail to the terminal")
@@ -101,6 +117,38 @@ def running_instance(port: int) -> str | None:
     except (OSError, ValueError):
         pass
     return None
+
+
+def send_recordings(url: str, paths: list[Path]) -> bool:
+    """Give recordings to the Scribe that's already running. True if they all went."""
+    ok = True
+    for path in paths:
+        try:
+            with path.open("rb") as handle:
+                request = urllib.request.Request(
+                    f"{url}api/files?start=now",  # straight away: nothing to choose in a terminal
+                    data=handle,
+                    method="POST",
+                    headers={
+                        "Content-Type": "application/octet-stream",
+                        "Content-Length": str(path.stat().st_size),
+                        "X-Filename": quote(path.name),
+                    },
+                )
+                with urllib.request.urlopen(request, timeout=600):
+                    pass
+            print(f"Added {path.name}")
+        except urllib.error.HTTPError as exc:
+            try:
+                message = json.load(exc).get("error") or exc.reason
+            except ValueError:
+                message = exc.reason
+            print(f"Couldn't add {path.name}: {message}")
+            ok = False
+        except OSError as exc:
+            print(f"Couldn't add {path.name}: {exc.strerror or exc}")
+            ok = False
+    return ok
 
 
 def open_interface(url: str, mode: str) -> None:
@@ -134,6 +182,7 @@ class TerminalView(threading.Thread):
         self._last_block: tuple[str, int, int] | None = None  # session, block id, chars printed
         self._last_state = None
         self._last_input_error = None
+        self._files_started: set[str] = set()  # files whose start has been printed
 
     def _style(self, text: str, *codes: str) -> str:
         return f"{''.join(codes)}{text}{self.RESET}" if self.interactive else text
@@ -203,6 +252,9 @@ class TerminalView(threading.Thread):
             self.say(self._style(title, self.BOLD) + self._style(f"  saved in {self.engine.store.folder}", self.DIM))
 
     def _on_block(self, session_id, block, **_):
+        live = self.engine.session
+        if live is None or session_id != live.id:
+            return  # a recording file's transcript, or an edit to a past meeting
         text = block["text"]
         with self._lock:
             last = self._last_block
@@ -223,6 +275,32 @@ class TerminalView(threading.Thread):
 
     def _on_save_failed(self, message, **_):
         self.say(self._style(message, self.RED))
+
+    def _on_files(self, files, **_):
+        active = None
+        for job in files:
+            if job["state"] == "transcribing":
+                active = job
+                if job["id"] not in self._files_started:
+                    self._files_started.add(job["id"])
+                    length = f" ({format_offset(job['duration'])})" if job["duration"] else ""
+                    self.say(f"Transcribing {job['name']}{length}…")
+        # Progress on the last line, unless that's showing a meeting's live words.
+        if self.engine.state != RECORDING:
+            if active and active["duration"]:
+                percent = min(99, int(100 * active["done"] / active["duration"]))
+                self._show_preview(f"{active['name']}: {percent}%")
+            else:
+                self._show_preview("")
+
+    def _on_file_finished(self, name, path, seconds, **_):
+        minutes = round(seconds / 60)
+        took = "under a minute" if minutes < 1 else f"{minutes} min"
+        where = path or "check it over in Scribe's page, then save it"
+        self.say(self._style(f"Transcribed {name}", self.BOLD) + f" in {took}: {where}")
+
+    def _on_file_failed(self, name, message, **_):
+        self.say(self._style(f"Couldn't transcribe {name}: {message}", self.RED))
 
 
 def key_loop(engine: Engine, view: TerminalView, stop: threading.Event) -> None:
@@ -277,9 +355,10 @@ def main(argv: list[str] | None = None) -> int:
     if not args.no_web and (url := running_instance(args.port)):
         # Two copies would record the same meeting twice; show the one that's running.
         print(f"Scribe is already running: {url}")
+        sent = send_recordings(url, args.recordings)
         if args.open != "none":
             open_interface(url, args.open)
-        return 0
+        return 0 if sent else 1
 
     settings = Settings()
     if args.mic:
@@ -301,17 +380,20 @@ def main(argv: list[str] | None = None) -> int:
         bus,
         settings,
         autosave_s=args.autosave,
-        autostart=not args.no_autostart,
+        # Naming recordings to transcribe means that's what this run is for.
+        autostart=not args.no_autostart and not args.recordings,
         title=args.title,
     )
+    files = FileJobs(engine)
     interactive = sys.stdin.isatty() and sys.stdout.isatty()
     view = TerminalView(engine, bus, interactive)
     view.start()
 
     server = None
     if not args.no_web:
-        server = start_server(engine, store, args.host, args.port)
+        server = start_server(engine, store, files, args.host, args.port)
     engine.start()
+    files.start()
 
     view.say(view._style("Scribe", view.BOLD))
     if server:
@@ -319,6 +401,14 @@ def main(argv: list[str] | None = None) -> int:
     view.say(f"Transcripts: {store.folder}")
     if interactive:
         view.say(view._style("Keys: p pause/resume, n new meeting, s stop, q quit", view.DIM))
+    for path in args.recordings:
+        try:
+            # With the page, it's checked over and saved there; without, it's saved as it goes.
+            files.add_path(path.expanduser(), draft=not args.no_web)
+        except UserError as exc:
+            view.say(view._style(str(exc), view.RED))
+    # In the terminal alone, a run to transcribe recordings ends when they're done.
+    quit_when_done = args.no_web and bool(args.recordings)
     if server and args.open != "none":
         open_interface(server.url, args.open)
 
@@ -339,9 +429,12 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         while not stop.wait(0.5):
-            pass
+            if quit_when_done and files.idle() and engine.state != RECORDING:
+                break
     finally:
         view.say("Saving…")
+        for name in files.shutdown():
+            view.say(f"Not finished transcribing {name}. Scribe carries on with it next time it starts.")
         engine.shutdown()
         if server:
             server.closing.set()

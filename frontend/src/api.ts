@@ -13,7 +13,28 @@ export async function api<T = unknown>(
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
         };
-  const response = await fetch(path, options);
+  return answer<T>(await fetch(path, options));
+}
+
+/** Send a file's bytes as they are; the server takes nothing else on this
+ * route, which keeps other websites from adding files. */
+export async function sendFile<T = unknown>(
+  path: string,
+  file: File,
+): Promise<T> {
+  return answer<T>(
+    await fetch(path, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-Filename': encodeURIComponent(file.name),
+      },
+      body: file,
+    }),
+  );
+}
+
+async function answer<T>(response: Response): Promise<T> {
   const data: unknown = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = (data as { error?: string }).error;
