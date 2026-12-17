@@ -1,5 +1,6 @@
 // Live updates from the server over server-sent events (/api/events).
 
+import { renderBooks } from './audiobooks.js';
 import { refreshFinished, renderDocProgress, renderJobs } from './files.js';
 import { renderBanner, renderMeta, renderStatus } from './header.js';
 import { inputsLoaded, loadInputs, setLevels } from './inputs.js';
@@ -44,6 +45,7 @@ export function applySnapshot(snapshot: Snapshot): void {
 type Handlers = { [K in keyof ServerEvents]: (data: ServerEvents[K]) => void };
 
 const handlers: Handlers = {
+  audiobooks: renderBooks,
   snapshot(data) {
     const firstConnect = !store.engine;
     applySnapshot(data);

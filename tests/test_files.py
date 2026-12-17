@@ -6,8 +6,10 @@ transcriber can name it wherever the audio was cut into pieces, and the tests
 can check every word arrives exactly once, in order.
 """
 
+import base64
 import io
 import json
+import sys
 import tempfile
 import threading
 import time
@@ -16,9 +18,11 @@ import urllib.error
 import urllib.request
 import wave
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 
+from scribe import audiobooks
 from scribe.engine import LOADING, READY, Engine, UserError
 from scribe.events import EventBus
 from scribe.files import FAILED, QUEUED, READY_TO_START, FileJobs, _Writer, decode, levels, pieces, probe, without_loops
@@ -407,6 +411,63 @@ class UploadTest(Base):
 
     def call(self, path, body=None):
         return self.post(path, json.dumps(body or {}).encode(), "application/json")
+
+    def test_document_is_local_and_separate_from_transcription(self):
+        path = "api/audiobooks/document"
+        name = {"X-Filename": "Chapter.txt"}
+        self.assertEqual(self.post(path, b"Words", "text/plain", name)[0], 403)
+        self.assertEqual(self.post(path, b"Words", "application/octet-stream", name), (200, {"text": "Words"}))
+        self.assertEqual(self.files.jobs(), [])
+        self.assertEqual(self.store.list_meetings(), [])
+
+    def test_audiobook_generation_download_and_cleanup(self):
+        route = "api/audiobooks"
+        worker = self.tmp / "fake.py"
+        worker.write_text("""
+import json, sys, time, wave
+from pathlib import Path
+
+job = json.load(sys.stdin)
+with wave.open("voice.wav") as sample:
+    assert sample.getframerate() == 24000 and sample.getnchannels() == 1
+    assert 4 * 24000 < sample.getnframes() < 6 * 24000
+Path("voice.wav").unlink()
+print("passage 0", flush=True)
+if job["preview"]:
+    time.sleep(60)  # cancelled by the test
+for fmt in ("wav", "mp3", "m4a"):
+    Path("book." + fmt).write_bytes(fmt.encode() + b"-audio")
+print("passage 1", flush=True)
+""")
+        sample = words_wav(self.tmp / "speech.wav", 12, rate=44100, channels=2)
+        body = {"text": "A short passage.", "title": "A café", "sample": base64.b64encode(sample.read_bytes()).decode()}
+        books = self.server.books
+        with patch.multiple(audiobooks, PYTHON=Path(sys.executable), WORKER=worker, setup_error=lambda: ""):
+            self.assertEqual(self.call(route, {**body, "sample": "broken"})[0], 409)
+            self.assertEqual(self.call(route, body)[0], 200)
+            wait_until(lambda: books.snapshot()["active"] is None)
+            result, = books.snapshot()["outputs"]
+            self.assertNotIn(body["text"], str(books.snapshot()))
+            url = f"{route}/{result['id']}"
+            folder = books.audio(result["id"], "wav")[0].parent
+            self.assertFalse((folder / "voice.wav").exists())
+            for fmt in ("mp3", "m4a", "wav"):
+                status, headers, data = self.get(f"{url}.{fmt}?download=1")
+                self.assertEqual((status, data), (200, f"{fmt}-audio".encode()))
+                self.assertIn(f"A%20caf%C3%A9.{fmt}", headers["Content-Disposition"])
+            self.assertEqual(self.get(url + ".wav", {"Range": "bytes=1-3"})[2], b"av-")
+            self.assertEqual(self.get(url + ".wav", {"Sec-Fetch-Site": "cross-site"})[0], 403)
+
+            status, state = self.call(route, {**body, "preview": True})
+            self.assertEqual(status, 200)
+            wait_until(lambda: books.snapshot()["active"]["done"] == 0)
+            self.assertEqual(self.call(route, {"text": "Concurrent."})[0], 409)
+            self.assertEqual(self.call(f"{route}/{state['active']['id']}/cancel")[0], 200)
+            wait_until(lambda: books.snapshot()["active"] is None)
+            self.assertEqual(books.snapshot()["outputs"], [result])
+            self.assertEqual(self.call(route + "/clear")[0], 200)
+            self.assertFalse(folder.exists())
+            self.assertNotEqual(self.get(url + ".wav")[0], 200)
 
     def test_a_draft_is_trimmed_then_saved(self):
         body = words_wav(self.tmp / "w.wav", 3).read_bytes()

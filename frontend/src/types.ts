@@ -144,8 +144,23 @@ export interface Snapshot {
   save_error: string | null;
 }
 
+export interface Reading {
+  id: string;
+  title: string;
+  preview: boolean;
+  done: number;
+  total: number;
+}
+
+export interface Audiobooks {
+  active: Reading | null;
+  outputs: Reading[];
+  error: string;
+}
+
 /** Live events from /api/events, by name. */
 export interface ServerEvents {
+  audiobooks: Audiobooks;
   snapshot: Snapshot;
   state: Pick<
     Snapshot,

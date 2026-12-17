@@ -76,6 +76,7 @@ export const ui = {
   emptyText: byId('emptyText'),
   emptyButton: byId<HTMLButtonElement>('emptyButton'),
   emptyFileButton: byId<HTMLButtonElement>('emptyFileButton'),
+  emptyBook: byId<HTMLButtonElement>('emptyBook'),
   emptyHint: byId('emptyHint'),
   jumpButton: byId<HTMLButtonElement>('jumpButton'),
 

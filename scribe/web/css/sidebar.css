@@ -68,6 +68,8 @@
 
 /* Adding a recording you already have. */
 .add-file-row {
+  display: grid;
+  gap: 0.5rem;
   padding: 0 0.75rem 0.5rem;
 }
 .add-file {

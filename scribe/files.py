@@ -19,6 +19,7 @@ however long they are.
 from __future__ import annotations
 
 import gc
+import io
 import logging
 import os
 import re
@@ -95,12 +96,15 @@ def _readable(frames: Iterator[av.AudioFrame]) -> Iterator[av.AudioFrame]:
             continue
 
 
-def decode(path: Path, start: float = 0.0) -> Generator[np.ndarray]:
-    """A recording's sound as 16 kHz mono float32, in blocks, from ``start`` seconds in."""
-    skip = round(start * SAMPLE_RATE)
-    resampler = av.AudioResampler(format="s16", layout="mono", rate=SAMPLE_RATE)
+def decode(path: Path | io.BytesIO, start: float = 0.0, *, rate: int = SAMPLE_RATE) -> Generator[np.ndarray]:
+    """A recording's sound as mono float32, in blocks, from ``start`` seconds in."""
+    skip = round(start * rate)
+    resampler = av.AudioResampler(format="s16", layout="mono", rate=rate)
+    # In-memory samples are seekable (needed by M4A) and cannot reference external files or URLs.
+    source = str(path) if isinstance(path, Path) else path
+    options = {} if isinstance(path, Path) else {"protocol_whitelist": "pipe"}
     try:
-        with av.open(str(path), metadata_errors="ignore") as container:
+        with av.open(source, metadata_errors="ignore", options=options) as container:
             stream = container.streams.audio[0]
             for frame in _then_flush(_readable(iter(container.decode(stream)))):
                 if frame is not None:
@@ -131,6 +135,20 @@ def _until(blocks: Iterator[np.ndarray], samples: int) -> Iterator[np.ndarray]:
         close = getattr(blocks, "close", None)
         if close is not None:
             close()
+
+
+def voice_sample(data: bytes, rate: int) -> np.ndarray:
+    """Chatterbox's speech prompt ends at six seconds. End in a pause
+    instead of mid-word, or it can finish that word before reading the text.
+    """
+    try:
+        blocks = _until(decode(io.BytesIO(data), rate=rate), 6 * rate)
+        audio = np.concatenate(list(blocks))
+    except (av.FFmpegError, IndexError, ValueError):
+        raise UserError("Couldn’t decode that sample. Try WAV, MP3 or M4A.") from None
+    if len(audio) == 6 * rate:
+        audio = audio[:_quietest(audio, 4 * rate, 6 * rate, rate)]
+    return audio
 
 
 def levels(path: Path, cancelled: threading.Event | None = None) -> tuple[list[float], float]:
@@ -176,9 +194,9 @@ def _then_flush(frames: Iterator[av.AudioFrame]) -> Iterator[av.AudioFrame | Non
     yield None
 
 
-def _quietest(audio: np.ndarray, low: int, high: int) -> int:
+def _quietest(audio: np.ndarray, low: int, high: int, rate: int = SAMPLE_RATE) -> int:
     """The middle of the quietest half second between two sample positions."""
-    frame = SAMPLE_RATE // 10
+    frame = rate // 10
     span = audio[low:high]
     count = len(span) // frame
     if count < 5:

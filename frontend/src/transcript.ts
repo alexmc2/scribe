@@ -157,7 +157,7 @@ export function renderEmpty(): void {
   } else if (!session) {
     message =
       engine.message ||
-      'Start recording to begin a new transcript, or transcribe a recording you already have.';
+      'Record a meeting, transcribe a file or turn a chapter into an audiobook.';
     offerStart = engine.state === 'ready';
   } else if (!session.blocks.some((b) => b.text)) {
     if (showingLive() && engine.state === 'recording') {
@@ -174,6 +174,7 @@ export function renderEmpty(): void {
   ui.empty.hidden = !message;
   ui.emptyButton.hidden = !offerStart;
   ui.emptyFileButton.hidden = !offerStart;
+  ui.emptyBook.hidden = !!session;
   ui.emptyHint.hidden = !offerStart;
   ui.copyAllButton.hidden = !session?.blocks.some((b) => b.text);
 }

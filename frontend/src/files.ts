@@ -4,6 +4,7 @@
 // how far along they are; each then becomes a transcript like any meeting.
 
 import { api, errorMessage, sendFile } from './api.js';
+import { dropBookFiles } from './audiobooks.js';
 import { child, ui } from './dom.js';
 import { duration, offset } from './format.js';
 import { icon } from './icons.js';
@@ -284,7 +285,8 @@ function initDropping(): void {
     if (!carriesFiles(event)) return;
     event.preventDefault(); // or the browser opens the file itself
     hide();
-    void addFiles([...(event.dataTransfer?.files ?? [])]);
+    const files = [...(event.dataTransfer?.files ?? [])];
+    if (!dropBookFiles(files)) void addFiles(files);
   });
   window.addEventListener('blur', hide);
 }
