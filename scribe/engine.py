@@ -45,7 +45,7 @@ class Engine:
         bus: EventBus,
         settings: Settings,
         autosave_s: float = 5.0,
-        autostart: bool = True,
+        autostart: bool = False,
         title: str = "",
     ):
         self.transcriber = transcriber
@@ -205,7 +205,7 @@ class Engine:
         self._set_state(READY, "")
         if self.autostart:
             try:
-                self._start(self.initial_title)
+                self._start()
             except UserError as exc:
                 self._set_state(READY, str(exc))
 
@@ -350,9 +350,10 @@ class Engine:
         if not self._selected_inputs()[0]:
             raise UserError("Turn on the microphone or computer audio to record.")
         self.segmenter = None
-        session = self.session = self.store.create(title=title, model=self.transcriber.model_name)
+        session = self.session = self.store.create(title=title or self.initial_title, model=self.transcriber.model_name)
         session.kind = self.settings.get("kind")
         self._begin_capture()
+        self.initial_title = ""
         self._set_state(RECORDING, "")
         self.save()
         self.bus.publish("session", session=self.session_payload(session))
