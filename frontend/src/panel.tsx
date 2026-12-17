@@ -1,6 +1,9 @@
 // The details panel: names and terms, tidying up speech, the transcript file
 // (export, download, archive, delete) and which model is running.
 
+import { useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Checkbox } from './components/ui/checkbox.js';
 import { api } from './api.js';
 import { copyTranscript } from './copying.js';
 import { renderDraft } from './drafts.js';
@@ -12,6 +15,37 @@ import { renderAll } from './render.js';
 import { jobFor, recordingOrPaused, shownKind, store } from './state.js';
 import { act, toast } from './toast.js';
 import type { Kind, Session } from './types.js';
+
+const tidySetting = createRoot(ui.tidySetting);
+function TidySetting({ checked }: { checked: boolean }) {
+  const [pending, setPending] = useState<boolean | null>(null);
+  function change(on: boolean) {
+    setPending(on);
+    void act(null, async () => {
+      await api('/api/tidy', { on });
+      if (store.engine) store.engine.settings.tidy_speech = on ? 'on' : 'off';
+      toast(
+        on
+          ? 'Ums and uhs will be left out.'
+          : 'Speech will be kept word for word.',
+      );
+    }).finally(() => {
+      setPending(null);
+      renderSettings();
+    });
+  }
+  return (
+    <label className="check">
+      <Checkbox
+        id="tidyToggle"
+        checked={pending ?? checked}
+        disabled={pending !== null}
+        onCheckedChange={change}
+      />
+      Leave out ums and uhs
+    </label>
+  );
+}
 
 const KIND_HINTS: Record<Kind, string> = {
   meeting:
@@ -65,7 +99,9 @@ export function renderSettings(): void {
     ui.vocabText.value = engine.settings.vocabulary ?? '';
     ui.vocabSave.disabled = true;
   }
-  ui.tidyToggle.checked = engine.settings.tidy_speech !== 'off';
+  tidySetting.render(
+    <TidySetting checked={engine.settings.tidy_speech !== 'off'} />,
+  );
   renderKind();
   ui.folderButton.title = `Open ${homePath(engine.folder ?? '')}`;
   if (!recordingOrPaused()) setLevels([]);
@@ -244,24 +280,6 @@ export function initPanel(): void {
     ui.vocabSave.disabled =
       ui.vocabText.value.trim() === (store.engine?.settings.vocabulary ?? '');
   });
-  ui.tidyToggle.addEventListener('change', () => {
-    const on = ui.tidyToggle.checked;
-    void act(ui.tidyToggle, async () => {
-      try {
-        await api('/api/tidy', { on });
-      } catch (error) {
-        ui.tidyToggle.checked = !on;
-        throw error;
-      }
-      if (store.engine) store.engine.settings.tidy_speech = on ? 'on' : 'off';
-      toast(
-        on
-          ? 'Ums and uhs will be left out.'
-          : 'Speech will be kept word for word.',
-      );
-    });
-  });
-
   ui.vocabForm.addEventListener('submit', (event) => {
     event.preventDefault();
     void act(null, async () => {

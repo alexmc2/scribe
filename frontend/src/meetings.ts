@@ -5,7 +5,7 @@ import { api, errorMessage } from './api.js';
 import { ui } from './dom.js';
 import { clockFormat, dayLabel, duration } from './format.js';
 import { icon } from './icons.js';
-import { closeSidebar } from './layout.js';
+import { closeSidebar, showTranscript } from './layout.js';
 import { renderAll } from './render.js';
 import { recordingOrPaused, store } from './state.js';
 import { toast } from './toast.js';
@@ -122,7 +122,10 @@ function meetingItem(meeting: MeetingSummary): HTMLElement {
     meeting.kind === 'notes' ? 'Untitled notes' : 'Untitled meeting';
   item.title = meeting.title || meeting.preview || untitled;
   item.dataset.id = meeting.id;
-  item.setAttribute('aria-current', String(store.shown?.id === meeting.id));
+  item.setAttribute(
+    'aria-current',
+    String(ui.book.hidden && store.shown?.id === meeting.id),
+  );
 
   const title = document.createElement('span');
   title.className = meeting.title ? 'meeting-title' : 'meeting-title untitled';
@@ -212,6 +215,7 @@ export async function archiveMeeting(
 
 export async function openMeeting(id: string): Promise<void> {
   closeSidebar();
+  showTranscript();
   if (store.live?.id === id) {
     store.shown = store.live;
   } else {

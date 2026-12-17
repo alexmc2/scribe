@@ -30,7 +30,7 @@ function blockRow(block: Block): HTMLElement {
   stamp.className = 'stamp';
   const text = document.createElement('p');
   text.className = 'text';
-  // Who spoke. Click it to put in someone's name (see speakers.ts).
+  // Who spoke. Click it to put in someone's name (see speakers.tsx).
   const speaker = document.createElement('button');
   speaker.type = 'button';
   speaker.className = 'speaker';

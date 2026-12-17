@@ -162,24 +162,28 @@ transcription works without this extra install.
 **Making a chapter.** Use `scribe --no-autostart` to open Scribe without
 starting the microphone. If you're already recording, pause before playback.
 
-1. Click **Create audiobook**. Paste text or import a TXT, Markdown, DOCX or
-   text-based PDF up to 10 MB. Check the title and edit the extracted text,
-   especially page numbers, headers and columns. Scans need OCR first.
-   Use up to 100,000 characters per reading.
+1. Click **Create audiobook** to open the audiobook page. Paste text or
+   import a TXT, Markdown, DOCX or text-based PDF up to 10 MB.
+   Check the title and edit the extracted text, especially page numbers,
+   headers and columns. Scans need OCR first. Use up to 100,000 characters
+   per reading.
 2. Choose the language of the text. Keep the built-in voice or use **Choose
    audio** to supply a voice you have permission to clone. Try 5–10 seconds
    of one person speaking clearly without music. WAV, M4A and MP3 work. The
    limit is 16 MB. Scribe uses the opening few seconds and looks for a pause
    before the six-second mark.
-3. **Preview** reads the opening. For more expression, raise **Exaggeration**.
+3. **Preview** reads about 30 seconds and finishes the current passage.
+   Shorter texts play in full. For more expression, raise **Exaggeration**.
    Lower **CFG weight** to try a slower delivery. **Temperature**, **Min P**
    and **Top P** control variation. **Repetition penalty** discourages
    repeated sounds. **Reset** restores all six defaults. Each reading is
    generated afresh, so delivery and pronunciation can vary.
 4. **Read chapter** makes one continuous reading in short passages. You can
-   close the editor while it works, reopen it to check progress, or cancel.
-   Listen through and click **MP3**, **M4A** (AAC) or **WAV** to download.
-   All three use the same performance.
+   switch to **Transcription** or a meeting while it works. Select
+   **Reading audiobook…** in the sidebar to check progress or cancel.
+   Your draft and voice settings stay in place while you switch pages.
+   Use the speaker icon to adjust playback volume and speed. Click **MP3**,
+   **M4A** (AAC) or **WAV** to download. All three use the same performance.
 
 **Download before quitting Scribe.** The server keeps the last successful
 preview and chapter in private temporary folders until replaced, cleared
@@ -260,12 +264,17 @@ frontend/src/    the page's TypeScript source
 tests/           Python tests
 ```
 
-The interface is TypeScript. Browsers only run JavaScript, so `install.sh`
-compiles it into `scribe/web/dist/`, which isn't kept in git. After editing
-`frontend/src/`:
+The TypeScript interface uses [shadcn/ui](https://ui.shadcn.com/) components
+for menus, sliders and popovers. The React components in
+`frontend/src/components/ui/` use Base UI and Scribe's theme in
+`scribe/web/css/controls.css`. The installer builds a local bundle with esbuild in
+`scribe/web/dist/`. Git ignores this generated folder.
+
+To rebuild the interface, run
 
 ```bash
 cd frontend
+npm ci                 # on first build or after dependencies change
 npm run build          # or: npm run watch
 ```
 

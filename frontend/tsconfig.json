@@ -1,13 +1,12 @@
 {
-  // Compiles src/*.ts to plain ES modules the browser loads directly; no bundler.
-  // Imports therefore use the ".js" extension of the compiled file.
+  // TypeScript checks the source. esbuild bundles the UI for local use.
   "compilerOptions": {
     "target": "ES2022",
     "module": "ES2022",
     "moduleResolution": "bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "rootDir": "src",
-    "outDir": "../scribe/web/dist",
+    "jsx": "react-jsx",
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noImplicitOverride": true,

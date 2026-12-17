@@ -8,7 +8,7 @@ import { dropBookFiles } from './audiobooks.js';
 import { child, ui } from './dom.js';
 import { duration, offset } from './format.js';
 import { icon } from './icons.js';
-import { closeSidebar } from './layout.js';
+import { closeSidebar, showTranscript } from './layout.js';
 import { forgetMeeting, openMeeting } from './meetings.js';
 import { renderAll } from './render.js';
 import { jobFor, store } from './state.js';
@@ -85,6 +85,7 @@ async function addFiles(files: File[]): Promise<void> {
         opened = true;
         store.shown = session;
         closeSidebar();
+        showTranscript();
         renderTranscript();
         renderAll();
       }
@@ -190,7 +191,7 @@ function fillJobRow(wrapper: HTMLElement, entry: Row): void {
   item.disabled = !job || (job.state === 'failed' && !job.has_text);
   item.setAttribute(
     'aria-current',
-    String(!!job && store.shown?.id === job.id),
+    String(ui.book.hidden && !!job && store.shown?.id === job.id),
   );
   const percent = job && job.state === 'transcribing' ? percentDone(job) : 0;
   child(item, '.job-bar i').style.width = `${percent ?? 0}%`;

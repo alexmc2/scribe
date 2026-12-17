@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="/static/css/trim.css">
   <link rel="stylesheet" href="/static/css/audiobooks.css">
   <link rel="stylesheet" href="/static/css/panel.css">
+  <link rel="stylesheet" href="/static/css/controls.css">
   <link rel="stylesheet" href="/static/css/picker.css">
   <link rel="stylesheet" href="/static/css/toast.css">
   <script type="module" src="/static/dist/main.js"></script>
@@ -48,7 +49,7 @@
           <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12.5V3.5M6.5 7L10 3.5 13.5 7"/><path d="M3.5 12v2.5a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V12"/></svg>
           <span>Transcribe a file</span>
         </button>
-        <button class="add-file" id="bookOpen" type="button" aria-haspopup="dialog">
+        <button class="add-file" id="bookOpen" type="button" aria-controls="book">
           <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 13v-3a7.5 7.5 0 0 1 15 0v3"/><rect x="2.5" y="10" width="4" height="7" rx="1.5"/><rect x="13.5" y="10" width="4" height="7" rx="1.5"/></svg>
           <span id="bookLink">Create audiobook</span>
         </button>
@@ -86,6 +87,11 @@
             <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7.5 3.5v13" stroke="currentColor" stroke-width="1.5"/></svg>
             <span class="visually-hidden">Meetings</span>
           </button>
+          <div class="book-heading">
+            <h1 id="bookHeading" tabindex="-1">Create audiobook</h1>
+            <span>Chatterbox Multilingual · Runs locally</span>
+          </div>
+          <a class="book-back" id="bookBack" href="#">Transcription</a>
           <div class="status" id="status" role="status" aria-live="polite">
             <span class="status-dot" aria-hidden="true"></span>
             <span class="status-label" id="statusLabel">Starting</span>
@@ -153,13 +159,12 @@
             </section>
           </div>
           <div class="rows" id="rows"></div>
-          <datalist id="speakerNames"></datalist>
           <div class="empty" id="empty" hidden>
             <p class="empty-text" id="emptyText"></p>
             <div class="empty-actions">
               <button class="button primary" id="emptyButton" type="button" hidden>Start recording</button>
               <button class="button" id="emptyFileButton" type="button" hidden>Transcribe a file</button>
-              <button class="button" id="emptyBook" type="button" aria-haspopup="dialog" hidden>Create audiobook</button>
+              <button class="button" id="emptyBook" type="button" aria-controls="book" hidden>Create audiobook</button>
             </div>
             <p class="empty-hint" id="emptyHint" hidden>Or drop a recording or document here. Everything runs on this computer.</p>
           </div>
@@ -169,6 +174,57 @@
           </div>
         </div>
         <button class="jump" id="jumpButton" type="button" hidden>Jump to live text</button>
+      </section>
+      <section class="book" id="book" aria-labelledby="bookHeading" hidden>
+        <div class="book-body">
+          <p id="bookRecording">Recording is on. Pause recording before playing audio to keep it out of your transcript.</p>
+          <div id="bookOutputs"></div>
+          <fieldset id="bookFields" class="book-fields">
+            <section class="book-page">
+              <div class="book-row">
+                <label for="bookText">Chapter text</label>
+                <button type="button" class="button small" id="bookImport">Import document</button>
+                <input type="file" id="bookFile" accept=".txt,.md,.markdown,.docx,.pdf" hidden>
+              </div>
+              <div class="book-paper">
+                <input type="text" id="bookTitle" aria-label="Audiobook title" placeholder="Untitled chapter" maxlength="120" autocomplete="off">
+                <textarea id="bookText" dir="auto" placeholder="Paste your text here, or drop a document to start reading…" aria-describedby="bookFormats" spellcheck="false"></textarea>
+              </div>
+              <div class="book-row">
+                <p id="bookFormats">TXT, Markdown, DOCX or PDF</p>
+                <p id="bookCount"></p>
+              </div>
+            </section>
+            <section class="book-voice" aria-label="Narrator">
+              <div class="book-row">
+                <h3>Voice sample</h3>
+                <button type="button" class="button small" id="bookChoose">Choose audio</button>
+                <input type="file" id="bookSample" accept="audio/*,.wav,.mp3,.m4a,.flac,.ogg,.aac,.webm" hidden>
+              </div>
+              <p id="bookDefault">Use the built-in voice or add 5–10 seconds of clear speech. Only use a voice you have permission to clone.</p>
+              <div id="bookReference" hidden>
+                <div class="book-row">
+                  <span id="bookFilename"></span>
+                  <button class="button small" type="button" id="bookRemove">Remove</button>
+                </div>
+                <div id="bookListen"></div>
+              </div>
+              <div id="bookSettings"></div>
+            </section>
+          </fieldset>
+        </div>
+        <footer class="book-foot">
+          <p id="bookProblem" role="alert" hidden></p>
+          <div class="book-row">
+            <p id="bookStatus" role="status"></p>
+            <div class="book-buttons">
+              <div id="bookActivity"></div>
+              <button type="button" class="button" id="bookCancel" hidden>Cancel reading</button>
+              <button type="button" class="button" id="bookPreview">Preview</button>
+              <button type="button" class="button primary" id="bookRead">Read chapter</button>
+            </div>
+          </div>
+        </footer>
       </section>
     </main>
 
@@ -208,10 +264,7 @@
       </form>
 
       <section class="panel-section">
-        <label class="check">
-          <input type="checkbox" id="tidyToggle" checked>
-          <span>Leave out ums and uhs</span>
-        </label>
+        <div id="tidySetting"></div>
         <p class="panel-hint">Also drops stutters and “...” pauses from new speech. Meetings already saved aren't changed.</p>
       </section>
 
@@ -240,76 +293,6 @@
       <p class="engine" id="engine"></p>
     </aside>
   </div>
-  <dialog id="book" class="book" aria-labelledby="bookHeading">
-    <header class="book-row book-head">
-      <div>
-        <h2 id="bookHeading">Create audiobook</h2>
-        <p>Chatterbox Multilingual reads your text on this computer.</p>
-      </div>
-      <button type="button" class="icon-button" id="bookClose" aria-label="Close audiobook editor"></button>
-    </header>
-    <div class="book-body">
-      <p id="bookRecording" hidden>Recording is on. Pause it in Scribe before playing audio to keep it out of your transcript.</p>
-      <div id="bookOutputs"></div>
-      <fieldset id="bookFields" class="book-fields">
-        <section class="book-page">
-          <div class="book-row">
-            <label for="bookText">Chapter text</label>
-            <button type="button" class="button small" id="bookImport">Import document</button>
-            <input type="file" id="bookFile" accept=".txt,.md,.markdown,.docx,.pdf" hidden>
-          </div>
-          <div class="book-paper">
-            <input type="text" id="bookTitle" aria-label="Audiobook title" placeholder="Untitled chapter" maxlength="120" autocomplete="off">
-            <textarea id="bookText" dir="auto" placeholder="Paste your text here, or drop a document to start reading…" aria-describedby="bookFormats" spellcheck="false"></textarea>
-          </div>
-          <div class="book-row">
-            <p id="bookFormats">TXT, Markdown, DOCX or PDF</p>
-            <p id="bookCount"></p>
-          </div>
-        </section>
-        <section class="book-voice" aria-label="Narrator">
-          <div class="book-row">
-            <h3>Voice sample</h3>
-            <button type="button" class="button small" id="bookChoose">Choose audio</button>
-            <input type="file" id="bookSample" accept="audio/*,.wav,.mp3,.m4a,.flac,.ogg,.aac,.webm" hidden>
-          </div>
-          <p id="bookDefault">Use the built-in voice or add 5–10 seconds of clear speech. Only use a voice you have permission to clone.</p>
-          <div id="bookReference" hidden>
-            <div class="book-row">
-              <span id="bookFilename"></span>
-              <button class="button small" type="button" id="bookRemove">Remove</button>
-            </div>
-            <audio controls id="bookListen" aria-label="Voice sample" preload="metadata"></audio>
-          </div>
-          <div class="book-choices">
-            <label>Language<select id="bookLanguage"></select></label>
-            <label>Model<select id="bookModel"><option value="v3">v3</option><option value="v2">v2</option></select></label>
-          </div>
-          <div class="book-row">
-            <h3>Voice settings</h3>
-            <button type="button" class="book-reset" id="bookReset">Reset</button>
-          </div>
-          <div id="bookControls"></div>
-          <p id="bookTip">For a calmer reading, try lowering exaggeration and temperature.</p>
-        </section>
-      </fieldset>
-    </div>
-    <footer class="book-foot">
-      <p id="bookProblem" role="alert" hidden></p>
-      <div class="book-row">
-        <div class="book-status">
-          <p id="bookStatus" role="status">Preview the opening before reading the full chapter.</p>
-          <progress id="bookProgress" aria-label="Reading progress" hidden></progress>
-        </div>
-        <div class="book-buttons">
-          <button type="button" class="book-reset" id="bookClear">Clear</button>
-          <button type="button" class="button" id="bookCancel" hidden>Cancel reading</button>
-          <button type="button" class="button" id="bookPreview">Preview</button>
-          <button type="button" class="button primary" id="bookRead">Read chapter</button>
-        </div>
-      </div>
-    </footer>
-  </dialog>
   <div class="dropzone" id="dropzone" hidden>
     <div class="dropzone-card">
       <svg viewBox="0 0 20 20" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12.5V3.5M6.5 7L10 3.5 13.5 7"/><path d="M3.5 12v2.5a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V12"/></svg>

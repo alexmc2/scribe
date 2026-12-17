@@ -48,11 +48,13 @@ export function renderStatus(): void {
   document.title =
     state === 'recording'
       ? `● ${title} – Scribe`
-      : percent !== null
-        ? `${percent}% ${title} – Scribe`
-        : store.shown
-          ? `${title} – Scribe`
-          : 'Scribe';
+      : !ui.book.hidden
+        ? 'Audiobook – Scribe'
+        : percent !== null
+          ? `${percent}% ${title} – Scribe`
+          : store.shown
+            ? `${title} – Scribe`
+            : 'Scribe';
 }
 
 const PRIMARY_LABELS: Partial<Record<RecorderState, string>> = {

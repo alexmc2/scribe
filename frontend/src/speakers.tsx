@@ -3,6 +3,15 @@
 // cancels. Renaming a voice such as "Others" then offers to rename it
 // everywhere in the meeting, which also names the speech still to come.
 
+import { flushSync } from 'react-dom';
+import { createRoot, type Root } from 'react-dom/client';
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from './components/ui/combobox.js';
 import { api, errorMessage } from './api.js';
 import { child, ui } from './dom.js';
 import { tidy } from './format.js';
@@ -17,23 +26,70 @@ interface Naming {
   before: string; // the name when naming began; '' for none
   row: HTMLElement;
   input: HTMLInputElement;
+  root: Root;
 }
 
 let naming: Naming | null = null;
 
 /** Names already used in the shown meeting, offered as suggestions. */
-function fillSuggestions(): void {
+function suggestions(): string[] {
   const names = new Set<string>();
   for (const block of store.shown?.blocks ?? []) {
     if (block.speaker && block.text) names.add(block.speaker);
   }
   names.add('You');
-  ui.speakerNames.replaceChildren(
-    ...[...names].map((name) => {
-      const option = document.createElement('option');
-      option.value = name;
-      return option;
-    }),
+  return [...names];
+}
+
+function SpeakerInput({ name }: { name: string }) {
+  return (
+    <Combobox<string>
+      items={suggestions()}
+      filter={(item, query) =>
+        query === name ||
+        item.toLocaleLowerCase().includes(query.toLocaleLowerCase())
+      }
+      defaultInputValue={name}
+      defaultOpen
+      onValueChange={(next) => {
+        if (next && naming) {
+          naming.input.value = next;
+          void commitNaming();
+        }
+      }}
+    >
+      <ComboboxInput
+        className="speaker-input"
+        placeholder="Name"
+        maxLength={60}
+        autoComplete="off"
+        spellCheck={false}
+        aria-label="Who said this"
+        onBlur={() => void commitNaming()}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            cancelNaming();
+          } else if (
+            event.key === 'Enter' &&
+            !event.currentTarget.hasAttribute('aria-activedescendant')
+          ) {
+            event.preventDefault();
+            void commitNaming();
+          }
+        }}
+      />
+      <ComboboxContent>
+        <ComboboxList>
+          {(name: string) => (
+            <ComboboxItem key={name} value={name}>
+              {name}
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
   );
 }
 
@@ -42,36 +98,20 @@ function startNaming(row: HTMLElement): void {
   const block = blockById(Number(row.dataset.id));
   if (!session || !block) return;
   if (naming) void commitNaming();
-  const input = document.createElement('input');
-  input.className = 'speaker-input';
-  input.type = 'text';
-  input.value = block.speaker ?? '';
-  input.placeholder = 'Name';
-  input.maxLength = 60;
-  input.autocomplete = 'off';
-  input.spellcheck = false;
-  input.setAttribute('list', ui.speakerNames.id);
-  input.setAttribute('aria-label', 'Who said this');
-  input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      void commitNaming();
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      cancelNaming();
-    }
-  });
-  input.addEventListener('blur', () => void commitNaming());
-  fillSuggestions();
+  const host = document.createElement('span');
+  row.classList.add('naming');
+  child(row, '.speaker').after(host);
+  const root = createRoot(host);
+  flushSync(() => root.render(<SpeakerInput name={block.speaker ?? ''} />));
+  const input = child<HTMLInputElement>(host, '.speaker-input');
   naming = {
     id: block.id,
     sessionId: session.id,
     before: block.speaker ?? '',
     row,
     input,
+    root,
   };
-  row.classList.add('naming');
-  child(row, '.speaker').after(input);
   input.focus();
   input.select();
 }
@@ -83,7 +123,9 @@ function stopNaming(): Naming | null {
   naming = null;
   current.row.classList.remove('naming');
   const hadFocus = document.activeElement === current.input;
-  current.input.remove(); // may fire blur, which finds nothing left to save
+  const host = current.input.parentElement;
+  current.root.unmount();
+  host?.remove();
   if (hadFocus && current.row.isConnected) {
     // Keep keyboard users where they were, rather than at the top of the page.
     const speaker = child<HTMLButtonElement>(current.row, '.speaker');

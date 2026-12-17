@@ -2,7 +2,6 @@
 // panel, each a collapsible column on wide windows and a drawer on narrow ones.
 
 import { ui } from './dom.js';
-import { pickers } from './inputs.js';
 
 type Theme = 'system' | 'light' | 'dark';
 
@@ -57,7 +56,11 @@ export function closeSidebar(): void {
   syncSidebarToggle();
 }
 
-function closeDrawers(): void {
+export function showTranscript(): void {
+  if (location.hash === '#audiobook') location.hash = '';
+}
+
+export function closeDrawers(): void {
   setDrawer(ui.sidebar, ui.sidebarToggle, false);
   setDrawer(ui.panel, ui.panelToggle, false);
   syncSidebarToggle();
@@ -161,13 +164,14 @@ export function initLayout(): void {
   syncSidebarToggle();
   syncPanelToggle();
 
-  // Clicking elsewhere closes an open picker; Escape closes the drawers.
-  document.addEventListener('click', (event) => {
-    for (const picker of pickers()) {
-      if (!picker.root.contains(event.target as Node)) picker.close();
-    }
-  });
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') closeDrawers();
+    if (
+      event.key === 'Escape' &&
+      !event.defaultPrevented &&
+      !document.querySelector(
+        '.ui-positioner:not([hidden]), [role=alertdialog]',
+      )
+    )
+      closeDrawers();
   });
 }

@@ -316,7 +316,7 @@
 .empty-hint {
   margin: 0.85rem 0 0;
   font-size: 0.8125rem;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 /* At the end of a recording file's transcript while more is on its way. Not

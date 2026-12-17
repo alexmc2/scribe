@@ -1,33 +1,69 @@
-/* The chapter and narrator share a single editor. Keep playback, progress
-   and actions close to the chapter when the fields need to scroll. */
-.book {
-  width: min(60rem, 96vw);
-  max-width: none;
-  max-height: 94dvh;
-  padding: 0;
-  border: 0;
-  border-radius: 16px;
-  color: var(--text);
-  background: var(--bg);
-  box-shadow: var(--pop-shadow);
-  accent-color: var(--primary);
-}
-.book[open] {
+/* The audiobook page takes the place of the transcript and its details panel. */
+.book-view .main {
   display: flex;
   flex-direction: column;
+  grid-column: 2 / -1;
+  min-height: 0;
 }
-.book::backdrop {
-  background: rgb(0 0 0 / 32%);
+.book-view .chrome {
+  align-self: stretch;
+  border-bottom: 1px solid var(--border);
 }
-.book h2,
+.book-heading,
+.book-back,
+.book-view .listening,
+.book-view .controls :is(#copyAllButton, #backButton, #newButton, #panelToggle),
+.book-view:not(:is([data-state='recording'], [data-state='paused']))
+  :is(.controls, .status),
+.app:not([data-state='recording']) #bookRecording {
+  display: none;
+}
+.book-view .book-heading,
+.book-view .book-back {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.book-heading h1 {
+  font-size: 1.125rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  margin: 0;
+  outline: 0;
+}
+.book-heading span {
+  padding-left: 0.75rem;
+  margin-left: 0.25rem;
+  border-left: 1px solid var(--border-strong);
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}
+.book-back {
+  margin-left: auto;
+  padding: 0.45rem 0.6rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  text-decoration: none;
+  border-radius: 8px;
+}
+.book-back:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+#bookOpen[aria-current='page'] {
+  background: var(--selected);
+}
+.book {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  container-type: inline-size;
+  accent-color: var(--primary);
+}
 .book h3,
 .book p {
   margin: 0;
-}
-.book h2 {
-  font-size: 1.375rem;
-  font-weight: 600;
-  letter-spacing: -0.025em;
 }
 .book h3,
 .book label {
@@ -50,22 +86,20 @@
 .book-row {
   justify-content: space-between;
 }
-.book-head,
 .book-foot {
   padding: 1rem 1.5rem;
-}
-.book-head {
-  border-bottom: 1px solid var(--border);
-}
-.book-foot {
   border-top: 1px solid var(--border);
 }
 .book-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
   overflow: auto;
 }
 .book-fields {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 20rem;
+  flex: 1 0 auto;
+  grid-template-columns: minmax(0, 1fr) 21rem;
   gap: 1.5rem;
   margin: 0;
   padding: 1.5rem;
@@ -118,16 +152,16 @@
   gap: 0.75rem;
   margin-block: 0.25rem;
 }
-.book-choices select {
+#bookSettings {
+  display: grid;
+  gap: 0.625rem;
+}
+.book-choices > div {
+  min-width: 0;
+}
+.book-choices label {
   display: block;
-  font-weight: 400;
-  width: 100%;
-  height: 2.375rem;
-  margin-top: 0.375rem;
-  padding: 0 0.625rem;
-  border-radius: 8px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg);
+  margin-bottom: 0.375rem;
 }
 .book-reset {
   padding: 0.5rem;
@@ -138,11 +172,15 @@
   cursor: pointer;
   font-size: 0.8125rem;
 }
-.book-reset:hover {
+.book-reset:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.book-reset:enabled:hover {
   background: var(--hover);
   color: var(--text);
 }
-#bookControls label {
+.book-control {
   display: grid;
   grid-template-columns: 8rem 1fr 2.25rem;
   gap: 0.5rem;
@@ -151,23 +189,52 @@
   font-size: 0.8125rem;
   font-weight: 400;
 }
-#bookControls input {
-  margin: 0;
-  width: 100%;
-  height: 2.25rem;
-  min-width: 0;
-  cursor: pointer;
-}
-#bookControls span,
+.book-control > span:last-child,
 #bookCount {
   text-align: right;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
-.book audio {
-  display: block;
-  width: 100%;
-  height: 2.5rem;
+.voice-guide dl {
+  margin: 0;
+}
+.voice-guide dt {
+  font-weight: 600;
+  margin-top: 0.75rem;
+}
+.voice-guide dd {
+  color: var(--text-muted);
+  margin: 0;
+}
+.player {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+.player [data-slot='slider'] {
+  flex: 1;
+  margin-inline: 0.475rem;
+}
+.player .play {
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.player .play:hover {
+  background: var(--primary-hover);
+}
+.player .play:disabled {
+  opacity: 0.5;
+}
+.player-time {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.playback-settings .book-row {
+  margin-top: 0.75rem;
 }
 #bookListen {
   margin-top: 0.5rem;
@@ -188,20 +255,15 @@
 .book-player h3 {
   max-width: 30%;
 }
-.book-player audio {
-  flex: 1;
-  min-width: 14rem;
-}
 .book-player a {
   color: var(--text);
   text-decoration: none;
 }
-.book-status {
+#bookStatus {
   flex: 1;
 }
-.book-status progress {
-  width: min(18rem, 100%);
-  height: 0.5rem;
+#bookProgress {
+  width: clamp(6rem, 25cqw, 18rem);
 }
 #bookProblem,
 #bookRecording {
@@ -215,12 +277,25 @@
   margin-bottom: 0.75rem;
 }
 @media (max-width: 760px) {
-  .book {
-    max-height: 100dvh;
-    width: 100%;
-    border-radius: 0;
+  .book-view .main {
+    grid-column: 1 / -1;
   }
-  .book-head,
+}
+@media (max-width: 940px) {
+  .book-heading span {
+    display: none;
+  }
+}
+@media (max-width: 400px) {
+  .book-heading h1 {
+    font-size: 1rem;
+  }
+  .book-view .topbar {
+    gap: 0.25rem;
+    padding-inline: 0.5rem;
+  }
+}
+@container (max-width: 46rem) {
   .book-fields,
   .book-foot,
   .book-player {
@@ -229,6 +304,9 @@
   .book-fields {
     grid-template-columns: minmax(0, 1fr);
   }
+  .book-paper textarea {
+    min-height: clamp(14rem, 35vh, 26rem);
+  }
   .book-foot .book-row,
   .book-player {
     flex-direction: column;
@@ -236,9 +314,6 @@
   }
   .book-player h3 {
     max-width: 100%;
-  }
-  .book-player audio {
-    flex: auto;
   }
   .book-buttons {
     justify-content: flex-end;
@@ -249,7 +324,10 @@
   .book .icon-button {
     min-height: 2.5rem;
   }
-  #bookClear {
+  .book .play {
+    width: 2.5rem;
+  }
+  #bookActivity {
     margin-right: auto;
   }
 }
