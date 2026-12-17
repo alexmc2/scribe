@@ -87,9 +87,6 @@ def reading(body: dict) -> dict:
     if not isinstance(preview, bool):
         raise UserError("Choose preview or full reading.")
     parts = passages(chapter(body.get("text")), language)
-    if preview:
-        # Include some prose even if the chapter starts with a short heading.
-        parts = parts[: 2 if len(parts[0][0]) < 40 else 1]
     return {"language": language, "model": model, "preview": preview, "settings": settings, "passages": parts}
 
 

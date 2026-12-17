@@ -4,11 +4,21 @@
   "type": "module",
   "description": "Scribe's browser interface, compiled to ../scribe/web/dist",
   "scripts": {
-    "build": "tsc",
-    "watch": "tsc --watch",
+    "bundle": "esbuild src/main.ts --bundle --format=esm --target=es2022 --outfile=../scribe/web/dist/main.js",
+    "build": "npm run check && npm run bundle -- --minify",
+    "watch": "npm run bundle -- --watch --sourcemap",
     "check": "tsc --noEmit"
   },
   "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
     "typescript": "7.0.2"
+  },
+  "dependencies": {
+    "@base-ui/react": "1.9.0",
+    "lucide-react": "1.94.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }

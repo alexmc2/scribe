@@ -3,12 +3,17 @@
 import io
 import math
 import unittest
+import wave
 import zipfile
-from unittest.mock import patch
+from contextlib import redirect_stdout
+from unittest.mock import Mock, patch
+
+import numpy as np
 
 from scribe.audiobooks import reading
 from scribe.documents import MAX_TEXT, document, passages
 from scribe.engine import UserError
+from scribe.narrate import write_reading
 
 
 class DocumentTest(unittest.TestCase):
@@ -77,7 +82,7 @@ class ReadingTest(unittest.TestCase):
 
     def test_preview_includes_a_heading_and_opening_and_preserves_tuning(self):
         job = reading({"text": "One\n\nFirst sentence.\n\nMore.", "preview": True, "settings": {"temperature": 0.65}})
-        self.assertEqual([text for text, _ in job["passages"]], ["One", "First sentence."])
+        self.assertEqual([text for text, _ in job["passages"]], ["One", "First sentence.", "More."])
         self.assertEqual((job["model"], job["language"]), ("v3", "en"))
         self.assertEqual(
             job["settings"],
@@ -90,6 +95,17 @@ class ReadingTest(unittest.TestCase):
                 "top_p": 1.0,
             },
         )
+
+    def test_preview_uses_audio_time_and_finishes_the_passage(self):
+        for preview, count, expected in [(True, 9, 6), (True, 2, 2), (False, 9, 9)]:
+            with self.subTest(preview=preview, count=count):
+                job = reading({"text": "One.\n" * count, "preview": preview})
+                model = Mock(sr=1000)
+                model.generate.return_value.numpy.return_value = np.full(5100, 0.25)
+                with wave.open(io.BytesIO(), "wb") as out, redirect_stdout(io.StringIO()):
+                    write_reading(model, job, out)
+                    self.assertGreater(out.getnframes(), expected * 5000)
+                self.assertEqual(model.generate.call_count, expected)
 
     def test_reject_invalid_jobs_before_invoking_the_model(self):
         for bad in [

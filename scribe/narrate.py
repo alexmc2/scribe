@@ -14,6 +14,7 @@ from pathlib import Path
 REVISION = "ef85ce7bef2f3f1a74d0d837d379d2fcb68203cd"
 FILES = ("ve.pt", "s3gen.pt", "conds.pt", "grapheme_mtl_merged_expanded_v1.json", "Cangjie5_TC.json")
 T3 = "t3_mtl23ls_{}.safetensors"
+PREVIEW_SECONDS = 30
 
 
 def weights(download=False) -> Path:
@@ -60,8 +61,36 @@ def load_model(version: str, device: str):
         return ChatterboxMultilingualTTS.from_local(folder, device)
 
 
-def render(job: dict) -> None:
+def write_reading(model, job: dict, out: wave.Wave_write) -> None:
     import numpy as np
+
+    # Use actual audio time: the opening can be several short headings.
+    # Stop at a passage boundary so the preview never cuts a word in half.
+    out.setparams((1, 2, model.sr, 0, "NONE", "not compressed"))
+    out.writeframesraw(b"\0\0" * round(model.sr * 0.15))
+    for i, (text, pause) in enumerate(job["passages"], 1):
+        audio = model.generate(text, language_id=job["language"], **job["settings"]).numpy().reshape(-1)
+        # The final speech token can decode as a burst of noise. Leave
+        # breaths intact but avoid stacking dead air on the planned pause.
+        audio = audio[: -round(model.sr * 0.04)]
+        voiced = np.flatnonzero(np.abs(audio) > 0.002)
+        if not len(voiced) or not np.isfinite(audio).all():
+            raise ValueError("Invalid audio")
+        margin = model.sr // 10
+        audio = audio[max(0, voiced[0] - margin) : voiced[-1] + margin]
+        fade = np.linspace(0, 1, min(len(audio) // 2, model.sr // 100))
+        if len(fade):
+            audio[: len(fade)] *= fade
+            audio[-len(fade) :] *= fade[::-1]
+        out.writeframesraw((np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes())
+        print(f"passage {i}", flush=True)
+        if job["preview"] and out.getnframes() >= PREVIEW_SECONDS * model.sr:
+            break
+        out.writeframesraw(b"\0\0" * round(model.sr * pause))
+    out.writeframesraw(b"\0\0" * round(model.sr * 0.25))
+
+
+def render(job: dict) -> None:
     import torch  # ty: ignore[import-not-found]
 
     device = job["device"]
@@ -77,26 +106,7 @@ def render(job: dict) -> None:
     # Keep just one passage in memory. A brief fade prevents clicks at joins.
     print("passage 0", flush=True)
     with wave.open("book.wav", "wb") as out:
-        out.setparams((1, 2, model.sr, 0, "NONE", "not compressed"))
-        out.writeframesraw(b"\0\0" * round(model.sr * 0.15))
-        for i, (text, pause) in enumerate(job["passages"], 1):
-            audio = model.generate(text, language_id=job["language"], **settings).numpy().reshape(-1)
-            # The final speech token can decode as a burst of noise. Leave
-            # breaths intact but avoid stacking dead air on the planned pause.
-            audio = audio[: -round(model.sr * 0.04)]
-            voiced = np.flatnonzero(np.abs(audio) > 0.002)
-            if not len(voiced) or not np.isfinite(audio).all():
-                raise ValueError("Invalid audio")
-            margin = model.sr // 10
-            audio = audio[max(0, voiced[0] - margin) : voiced[-1] + margin]
-            fade = np.linspace(0, 1, min(len(audio) // 2, model.sr // 100))
-            if len(fade):
-                audio[: len(fade)] *= fade
-                audio[-len(fade) :] *= fade[::-1]
-            out.writeframesraw((np.clip(audio, -1, 1) * 32767).astype("<i2").tobytes())
-            out.writeframesraw(b"\0\0" * round(model.sr * pause))
-            print(f"passage {i}", flush=True)
-        out.writeframesraw(b"\0\0" * round(model.sr * 0.25))
+        write_reading(model, job, out)
 
     if not job["preview"]:
         subprocess.run(

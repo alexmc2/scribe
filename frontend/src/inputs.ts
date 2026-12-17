@@ -13,10 +13,6 @@ import type { InputChoices, Snapshot } from './types.js';
 let micPicker: Picker;
 let computerPicker: Picker;
 
-export function pickers(): Picker[] {
-  return [micPicker, computerPicker];
-}
-
 export async function loadInputs(): Promise<void> {
   if (!store.engine) return;
   try {
