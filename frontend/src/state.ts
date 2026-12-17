@@ -6,6 +6,7 @@ import type {
   FileJob,
   Kind,
   MeetingSummary,
+  Audiobooks,
   Session,
   Snapshot,
 } from './types.js';
@@ -23,6 +24,7 @@ export const store = {
   shown: null as Session | null, // the meeting on screen: the live one or a past one
   preview: '',
   meetings: [] as MeetingSummary[],
+  books: { active: null, outputs: [], error: '' } as Audiobooks,
   showArchived: false, // the sidebar lists archived meetings instead
   archivedCount: 0,
   editing: null as Editing | null, // the paragraph being edited

@@ -51,10 +51,13 @@ Open a new terminal afterwards so the `scribe` command is found.
 scribe
 ```
 
-Scribe loads the model (a few seconds), starts recording, and opens its
-window: its own window if Chrome or Chromium is installed, otherwise a browser
-tab at <http://127.0.0.1:8787>. The window is only reachable from your own
-computer. Running `scribe` again while it's open brings the window back.
+Scribe opens idle and loads the speech model. Click **Start recording** when
+you're ready to record a meeting. You can open past meetings, transcribe
+files or create an audiobook without turning on the microphone.
+
+Scribe opens its own window with Chrome or Chromium, or a browser tab at
+<http://127.0.0.1:8787>. Only your computer can reach it. Running `scribe`
+again brings back the window and leaves any ongoing recording alone.
 
 **Check it can hear you:** next to "Recording" at the top there's a chip for
 each input, with level bars that move when you talk.
@@ -82,10 +85,16 @@ remembered.
   <img alt="A finished meeting in Scribe: the sidebar lists meetings by day, the transcript labels who spoke, and the Details panel shows the input settings, names and terms, and the transcript file with export and delete" src="docs/screenshots/meeting-light.webp">
 </picture>
 
-- The sidebar lists every meeting by day and searches their text. Point at a
-  meeting to **archive** it: it's kept, but moves to **Archived** at the end of
-  the list. The arrow at the top of the sidebar hides it; the button at the
-  top left brings it back.
+- Select **Meetings**, **Notes** or **Audios** in the sidebar to show or
+  hide that section. Scribe remembers your choices in this browser.
+  **Search library** searches across all three sections. The number beside
+  each heading shows how many items match, even when the section is closed.
+- **Meetings** and **Notes** group live transcripts by day. Change **Show as**
+  in Details to move one between those sections. **Audios** groups imported
+  recordings, their transcripts and the current audiobook and preview.
+- To hide one saved transcript, point at it and select **Archive**. Find it
+  under **Archived** at the bottom of the library. The arrow at the top of
+  the sidebar hides the whole sidebar.
 - Click any paragraph to correct it. Enter saves, Escape cancels, and clearing
   a paragraph removes it.
 - Point at a paragraph to copy it with the button beside it. **Copy all** at
@@ -122,7 +131,7 @@ On the graphics card an hour of audio takes about a minute.
   anywhere to listen from there, and use **Start here** and **End here** at the
   place you're hearing, or type the times. Then press **Transcribe**. Times in
   the transcript are still times in the recording.
-- While a file is being transcribed it's listed under **Recordings** with how
+- While a file is being transcribed it's listed under **Audios** with how
   far along it is, and its paragraphs appear as they're worked out. The ✕
   beside it stops it.
 - When it's done it waits under **Not saved**: nothing goes in your transcripts
@@ -150,7 +159,7 @@ MP3 and AAC encoding. PDF import uses `pdftotext` from `poppler-utils`.
 ```bash
 sudo apt install ffmpeg poppler-utils   # if missing
 ./install-voice.sh
-scribe --no-autostart
+scribe
 ```
 
 The installer looks for a compatible Python. To choose one, use
@@ -159,8 +168,7 @@ The installer looks for a compatible Python. To choose one, use
 5 GB if not already cached). Generation then runs locally. Ordinary
 transcription works without this extra install.
 
-**Making a chapter.** Use `scribe --no-autostart` to open Scribe without
-starting the microphone. If you're already recording, pause before playback.
+**Making a chapter.** If you're already recording, pause before playback.
 
 1. Click **Create audiobook** to open the audiobook page. Paste text or
    import a TXT, Markdown, DOCX or text-based PDF up to 10 MB.
@@ -193,15 +201,16 @@ reading running. Quitting Scribe cancels it.
 
 ### In the terminal
 
-The transcript also prints in the terminal. Keys: **p** pause/resume, **n**
-new meeting, **s** stop, **q** quit. Scribe saves before it exits, including
-when you close the terminal or press Ctrl+C.
+The transcript also prints in the terminal. Press **n** to start a meeting,
+**p** to pause or resume, **s** to stop and **q** to quit. Scribe saves before
+it exits, including when you close the terminal or press Ctrl+C.
 
 ### Options
 
 ```
-scribe --title "Weekly sync"          title for the meeting that starts now
-scribe --no-autostart                 wait for Start instead of recording at once
+scribe --title "Weekly sync"          title for the first meeting you start
+scribe --autostart                    start recording on launch
+scribe --no-autostart                 wait for Start recording (the default)
 scribe --mic default|off|NAME         choose the microphone
 scribe --computer-audio default|off|NAME
 scribe --list-inputs                  show the device names you can use above

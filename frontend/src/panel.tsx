@@ -135,38 +135,38 @@ export function renderFile(): void {
     item.hidden = waiting || (draft && item.dataset.export === 'reveal');
   }
   const transcribing = !!job && job.state !== 'failed' && !waiting;
-  ui.archiveButton.textContent = session.archived
-    ? 'Unarchive meeting'
-    : 'Archive meeting';
+  const item = session.source
+    ? 'transcript'
+    : session.kind === 'notes'
+      ? 'notes'
+      : 'meeting';
+  ui.archiveButton.textContent =
+    (session.archived ? 'Unarchive ' : 'Archive ') + item;
   ui.archiveButton.disabled =
     (isRecording || transcribing || waiting || draft) && !session.archived;
   ui.archiveButton.title = isRecording
-    ? 'Stop recording before archiving this meeting.'
+    ? 'Stop recording before archiving.'
     : transcribing || waiting
       ? 'Wait until it’s transcribed before archiving it.'
       : draft
         ? 'Save it before archiving it.'
         : session.archived
-          ? 'Put it back in the list of meetings.'
-          : 'Keep it, but take it out of the list of meetings.';
+          ? 'Put it back in the library.'
+          : 'Move it to Archived.';
   ui.deleteButton.disabled = isRecording;
-  ui.deleteButton.title = isRecording
-    ? 'Stop recording before deleting this meeting.'
-    : '';
+  ui.deleteButton.title = isRecording ? 'Stop recording before deleting.' : '';
   ui.deleteButton.textContent = waiting
     ? 'Remove recording'
     : transcribing
       ? 'Stop and delete'
-      : draft
-        ? 'Delete transcript'
-        : 'Delete meeting';
+      : 'Delete ' + item;
   ui.deleteQuestion.textContent = waiting
     ? 'Remove this recording from Scribe? It hasn’t been transcribed.'
     : transcribing
       ? 'Stop transcribing, and move what’s done so far to the Trash?'
       : draft
         ? 'Move this unsaved transcript to the Trash?'
-        : 'Move this meeting and its transcript file to the Trash?';
+        : 'Move this transcript and its saved file to the Trash?';
   ui.deleteYes.textContent = waiting
     ? 'Remove'
     : transcribing

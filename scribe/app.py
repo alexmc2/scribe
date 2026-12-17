@@ -53,8 +53,13 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         help="audio or video files to transcribe (given to Scribe if it's already running); "
         "Scribe then doesn't start recording",
     )
-    parser.add_argument("--title", default="", help="title for the meeting that starts now")
-    parser.add_argument("--no-autostart", action="store_true", help="wait for Start instead of recording straight away")
+    parser.add_argument("--title", default="", help="title for the first meeting you start")
+    parser.add_argument(
+        "--autostart",
+        action=argparse.BooleanOptionalAction,
+        default=False,
+        help="start recording on launch (by default, Scribe waits for you to start a meeting)",
+    )
     parser.add_argument(
         "--mic",
         help="microphone to record: 'default', 'off', or a source name from --list-inputs (remembered)",
@@ -90,7 +95,11 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--host", default="127.0.0.1", help=argparse.SUPPRESS)
     parser.add_argument("--port", type=int, default=8787)
     parser.add_argument("--verbose", action="store_true", help="log more detail to the terminal")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.recordings:
+        # Opening existing recordings must never start a live meeting.
+        args.autostart = False
+    return args
 
 
 def setup_logging(verbose: bool) -> Path:
@@ -380,8 +389,7 @@ def main(argv: list[str] | None = None) -> int:
         bus,
         settings,
         autosave_s=args.autosave,
-        # Naming recordings to transcribe means that's what this run is for.
-        autostart=not args.no_autostart and not args.recordings,
+        autostart=args.autostart,
         title=args.title,
     )
     files = FileJobs(engine)

@@ -24,7 +24,6 @@ export const ui = {
   search: byId<HTMLInputElement>('search'),
   addFileButton: byId<HTMLButtonElement>('addFileButton'),
   fileInput: byId<HTMLInputElement>('fileInput'),
-  jobs: byId('jobs'),
   meetings: byId('meetings'),
   folderButton: byId<HTMLButtonElement>('folderButton'),
 

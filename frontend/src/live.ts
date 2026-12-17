@@ -1,7 +1,7 @@
 // Live updates from the server over server-sent events (/api/events).
 
 import { renderBooks } from './audiobooks.js';
-import { refreshFinished, renderDocProgress, renderJobs } from './files.js';
+import { refreshFinished, renderDocProgress } from './files.js';
 import { renderBanner, renderMeta, renderStatus } from './header.js';
 import { inputsLoaded, loadInputs, setLevels } from './inputs.js';
 import {
@@ -39,7 +39,6 @@ export function applySnapshot(snapshot: Snapshot): void {
     loadMeetingsSoon(0);
   }
   renderAll();
-  renderMeetings();
 }
 
 type Handlers = { [K in keyof ServerEvents]: (data: ServerEvents[K]) => void };
@@ -59,7 +58,6 @@ const handlers: Handlers = {
     if (wasRecording && data.state !== 'recording') store.preview = '';
     renderAll();
     renderJump();
-    renderMeetings();
   },
   session({ session }) {
     const followLive = showingLive() || !store.shown;
@@ -107,7 +105,7 @@ const handlers: Handlers = {
   files({ files }) {
     // Progress arrives a couple of times a second: redraw only what shows it.
     store.files = files;
-    renderJobs();
+    renderMeetings();
     renderMeta();
     renderDocProgress();
     renderStatus();

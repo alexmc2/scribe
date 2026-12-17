@@ -1,7 +1,4 @@
-/* The sidebar: brand, search, "Transcribe a file" and the files being
-   transcribed, meetings grouped by day (and the archived ones), folder and
-   theme. */
-
+/* The sidebar keeps file and audiobook actions available above the library. */
 .sidebar {
   display: flex;
   flex-direction: column;
@@ -70,7 +67,7 @@
 .add-file-row {
   display: grid;
   gap: 0.5rem;
-  padding: 0 0.75rem 0.5rem;
+  padding: 0.25rem 0.75rem 0.5rem;
 }
 .add-file {
   display: flex;
@@ -96,17 +93,6 @@
 }
 .add-file:hover {
   background: var(--hover);
-}
-
-/* Files being transcribed: above the meetings, each with how far along it is.
-   A long queue scrolls on its own rather than pushing the meetings away. */
-.jobs {
-  flex: none;
-  max-height: 40vh;
-  overflow-y: auto;
-  scrollbar-gutter: stable;
-  padding: 0 0.75rem 0.25rem;
-  border-bottom: 1px solid var(--border);
 }
 
 .job .meeting:disabled {
@@ -146,9 +132,69 @@
 
 .meetings {
   flex: 1;
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
   overflow-y: auto;
-  scrollbar-gutter: stable;
-  padding: 0.25rem 0.75rem 1rem;
+  padding: 0.25rem 0.75rem 0.5rem;
+  gap: 0.25rem;
+}
+.library-group {
+  display: flex;
+  flex-direction: column;
+  min-height: 2.25rem;
+}
+.library-toggle {
+  flex: none;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 2.25rem;
+  padding: 0 0.6rem;
+  border: 0;
+  border-radius: 8px;
+  gap: 0.55rem;
+  cursor: pointer;
+  text-align: left;
+  background: none;
+  font-weight: 600;
+}
+.library-toggle:hover {
+  background: var(--hover);
+}
+.library-count {
+  margin-left: auto;
+  font-weight: 400;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.library-toggle svg,
+.library-count {
+  color: var(--text-muted);
+}
+.library-chevron {
+  transition: transform 0.15s;
+}
+.library-toggle[aria-expanded='false'] .library-chevron {
+  transform: rotate(-90deg);
+}
+/* A long section scrolls within its space so the next heading is reachable. */
+.library-items {
+  min-height: 0;
+  overflow-y: auto;
+  padding-block: 0.15rem 0.35rem;
+}
+.library-items:has(.meeting) {
+  min-height: 5.5rem;
+}
+.library-group:has(.library-items:not([hidden]) .meeting) {
+  min-height: 7.75rem;
+}
+.library-group:has(.meetings-empty) {
+  flex: none;
+}
+.library-items :focus-visible {
+  outline-offset: -2px;
 }
 
 .day {
@@ -233,6 +279,7 @@
 }
 
 .list-head {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -242,7 +289,7 @@
   margin: 0 0.6rem 0 0;
   font-size: 0.75rem;
   font-weight: 500;
-  color: var(--text-faint);
+  color: var(--text-muted);
 }
 
 .list-back,
@@ -264,7 +311,8 @@
   padding-left: 0.35rem;
 }
 .archived-link {
-  margin-top: 0.75rem;
+  flex: none;
+  margin-top: auto;
 }
 .list-back:hover,
 .archived-link:hover {
@@ -293,8 +341,9 @@
 }
 
 .meetings-empty {
-  margin: 0.75rem 0.6rem;
-  color: var(--text-faint);
+  margin: 0.15rem 0.6rem 0.25rem 2.15rem;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
 }
 
 .sidebar-foot {

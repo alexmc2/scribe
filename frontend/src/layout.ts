@@ -6,7 +6,7 @@ import { ui } from './dom.js';
 type Theme = 'system' | 'light' | 'dark';
 
 /** localStorage can throw (private windows, blocked storage); the page must still work. */
-function remember(key: string, value: string | null): void {
+export function remember(key: string, value: string | null): void {
   try {
     if (value === null) localStorage.removeItem(key);
     else localStorage.setItem(key, value);
@@ -15,7 +15,7 @@ function remember(key: string, value: string | null): void {
   }
 }
 
-function recall(key: string): string | null {
+export function recall(key: string): string | null {
   try {
     return localStorage.getItem(key);
   } catch {
@@ -80,7 +80,7 @@ function sidebarVisible(): boolean {
 function syncSidebarToggle(): void {
   const open = sidebarVisible();
   ui.sidebarToggle.setAttribute('aria-expanded', String(open));
-  ui.sidebarToggle.title = open ? 'Hide meetings' : 'Show meetings';
+  ui.sidebarToggle.title = open ? 'Hide sidebar' : 'Show sidebar';
 }
 
 function setSidebar(open: boolean): void {
