@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import cast
 from urllib.parse import parse_qs, quote, unquote, urlsplit
 
-from . import audio
+from . import audio, audiobooks, documents
 from .engine import PAUSED, RECORDING, Engine, UserError
 from .files import MAX_FILE_BYTES, FileJobs
 from .sessions import Block, Session, SessionStore, render_markdown, render_text, summarize
@@ -74,7 +74,12 @@ class ScribeServer(ThreadingHTTPServer):
         self.engine = engine
         self.store = store
         self.files = files
+        self.books = audiobooks.Audiobooks(engine.bus, getattr(engine.transcriber, "requested_device", "auto"))
         self.closing = threading.Event()
+
+    def shutdown(self):
+        super().shutdown()
+        self.books.shutdown()
 
     @property
     def url(self) -> str:
@@ -109,6 +114,12 @@ ROUTES: list[tuple[str, re.Pattern, str]] = [
         ("POST", r"/api/meetings/(?P<id>[\w-]+)/archive", "archive"),
         ("POST", r"/api/meetings/(?P<id>[\w-]+)/delete", "delete"),
         ("POST", r"/api/folder/open", "open_folder"),
+        ("GET", r"/api/audiobooks", "audiobooks"),
+        ("POST", r"/api/audiobooks/document", "document"),
+        ("POST", r"/api/audiobooks", "read_book"),
+        ("POST", r"/api/audiobooks/(?P<id>[a-f0-9]+)/cancel", "cancel_book"),
+        ("POST", r"/api/audiobooks/clear", "clear_books"),
+        ("GET", r"/api/audiobooks/(?P<id>[a-f0-9]+)\.(?P<fmt>mp3|m4a|wav)", "book_audio"),
         ("GET", r"/api/files", "files"),
         ("POST", r"/api/files", "add_file"),
         ("POST", r"/api/files/(?P<id>[\w-]+)/cancel", "cancel_file"),
@@ -118,8 +129,8 @@ ROUTES: list[tuple[str, re.Pattern, str]] = [
     ]
 ]
 
-# Adding a recording sends the file itself, which is read as it arrives.
-UPLOAD_PATH = "/api/files"
+# Raw files are read by their route. Other POST bodies are JSON.
+UPLOADS = {"/api/files": MAX_FILE_BYTES, "/api/audiobooks/document": documents.MAX_DOCUMENT}
 
 # What a recording is played as while choosing the part to transcribe.
 AUDIO_TYPES = {
@@ -156,9 +167,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def _dispatch(self, method: str) -> None:
         url = urlsplit(self.path)
-        upload = method == "POST" and url.path == UPLOAD_PATH
-        length = int(self.headers.get("Content-Length") or 0)
-        if length > (MAX_FILE_BYTES if upload else 1_000_000):
+        upload = method == "POST" and url.path in UPLOADS
+        limit = audiobooks.MAX_REQUEST if method == "POST" and url.path == "/api/audiobooks" else 1_000_000
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if not 0 <= length <= (UPLOADS[url.path] if upload else limit):
             self.close_connection = True
             return self._send_json({"error": "Request too large."}, HTTPStatus.REQUEST_ENTITY_TOO_LARGE)
         if upload:
@@ -264,6 +279,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self._write_event("snapshot", self.scribe.engine.snapshot())
             self._write_event("files", {"files": self.scribe.files.jobs()})
+            self._write_event("audiobooks", self.scribe.books.snapshot())
             while not self.scribe.closing.is_set():
                 try:
                     kind, data = subscription.get(timeout=10)
@@ -485,6 +501,35 @@ class Handler(BaseHTTPRequestHandler):
         self._send_json({"ok": True})
 
 
+    # Audiobooks --------------------------------------------------------------------
+
+    def _audiobooks(self, query):
+        self._send_json({
+            "languages": audiobooks.LANGUAGES, "controls": audiobooks.CONTROLS,
+            "setup": audiobooks.setup_error(), **self.scribe.books.snapshot(),
+        })
+
+    def _document(self, query):
+        length = int(self.headers.get("Content-Length") or 0)
+        name = unquote(self.headers.get("X-Filename", ""))
+        self._send_json({"text": documents.document(name, self.rfile.read(length))})
+
+    def _read_book(self, query):
+        self.scribe.books.start(self._body())
+        self._send_json(self.scribe.books.snapshot())
+
+    def _cancel_book(self, id, query):
+        self.scribe.books.cancel(id)
+        self._send_json({"ok": True})
+
+    def _clear_books(self, query):
+        self.scribe.books.clear()
+        self._send_json({"ok": True})
+
+    def _book_audio(self, id, fmt, query):
+        path, filename = self.scribe.books.audio(id, fmt)
+        self._send_audio(path, filename if "download" in query else None)
+
     # Recording files ---------------------------------------------------------------
 
     def _files(self, query):
@@ -522,6 +567,9 @@ class Handler(BaseHTTPRequestHandler):
         path = self.scribe.files.upload(id)
         if path is None or not path.is_file():
             raise KeyError(id)
+        self._send_audio(path)
+
+    def _send_audio(self, path: Path, filename: str | None = None):
         # Only Scribe's own page may play it: other sites can't embed it in theirs.
         if self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none"):
             return self._send_json({"error": "Request refused."}, HTTPStatus.FORBIDDEN)
@@ -546,6 +594,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", content_type or "application/octet-stream")
         self.send_header("Content-Length", str(last - first + 1))
         self.send_header("Accept-Ranges", "bytes")
+        if filename:
+            self.send_header("Content-Disposition", f"attachment; filename*=UTF-8''{quote(filename, safe='')}")
         if status == HTTPStatus.PARTIAL_CONTENT:
             self.send_header("Content-Range", f"bytes {first}-{last}/{size}")
         self.send_header("Cache-Control", "no-store")

@@ -22,6 +22,8 @@ const PATHS = {
   name: '<circle cx="8" cy="6.5" r="3"/><path d="M2.5 16.5a5.5 5.5 0 0 1 11 0M15.5 6.5v5M13 9h5"/>',
   upload:
     '<path d="M10 12.5V3.5M6.5 7L10 3.5 13.5 7"/><path d="M3.5 12v2.5a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V12"/>',
+  download:
+    '<path d="M10 3v9M6.5 8.5l3.5 3.5 3.5-3.5M3.5 12v2.5a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V12"/>',
   close: '<path d="M6 6l8 8M14 6l-8 8"/>',
   // Cutting a draft: everything past the dashed line, in the arrow's direction, goes.
   'cut-before':

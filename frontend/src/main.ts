@@ -1,6 +1,7 @@
 // Entry point: wire up each part of the page, draw it, then start listening
 // for live updates. Modules only define things; everything starts here.
 
+import { initAudiobooks } from './audiobooks.js';
 import { initCopying } from './copying.js';
 import { initDrafts } from './drafts.js';
 import { initEditing } from './editing.js';
@@ -27,6 +28,7 @@ initCopying();
 initMeetings();
 initPanel();
 initFiles();
+initAudiobooks();
 initDrafts();
 initTrim();
 

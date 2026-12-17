@@ -4,7 +4,9 @@
 transcribed by OpenAI's Whisper model on your NVIDIA graphics card, so nothing
 is uploaded and there's no account or API key. Each meeting is saved as one
 text file that keeps itself up to date. Recordings you already have (a lecture,
-an interview, a voice memo) can be transcribed too.
+an interview, a voice memo) can be transcribed too. With the optional
+[audiobook reader](#creating-an-audiobook), Scribe can also read a document
+aloud in a voice you choose.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/recording-dark.webp">
@@ -139,6 +141,52 @@ From the terminal, `scribe lecture.m4a` adds a recording (to the Scribe that's
 already open, if there is one) and transcribes all of it straight away. With
 `--no-web` it's also saved straight away, and Scribe quits when it's done.
 
+### Creating an audiobook
+
+**One-time setup.** After installing Scribe, run the following from its folder.
+Chatterbox Multilingual needs Python 3.10–3.12 with `venv`, and FFmpeg with
+MP3 and AAC encoding. PDF import uses `pdftotext` from `poppler-utils`.
+
+```bash
+sudo apt install ffmpeg poppler-utils   # if missing
+./install-voice.sh
+scribe --no-autostart
+```
+
+The installer looks for a compatible Python. To choose one, use
+`PYTHON=python3.12 ./install-voice.sh`. It sets up a separate environment
+(about 6 GB) and downloads the v3 and v2 weights and companion files (about
+5 GB if not already cached). Generation then runs locally. Ordinary
+transcription works without this extra install.
+
+**Making a chapter.** Use `scribe --no-autostart` to open Scribe without
+starting the microphone. If you're already recording, pause before playback.
+
+1. Click **Create audiobook**. Paste text or import a TXT, Markdown, DOCX or
+   text-based PDF up to 10 MB. Check the title and edit the extracted text,
+   especially page numbers, headers and columns. Scans need OCR first.
+   Use up to 100,000 characters per reading.
+2. Choose the language of the text. Keep the built-in voice or use **Choose
+   audio** to supply a voice you have permission to clone. Try 5–10 seconds
+   of one person speaking clearly without music. WAV, M4A and MP3 work. The
+   limit is 16 MB. Scribe uses the opening few seconds and looks for a pause
+   before the six-second mark.
+3. **Preview** reads the opening. For more expression, raise **Exaggeration**.
+   Lower **CFG weight** to try a slower delivery. **Temperature**, **Min P**
+   and **Top P** control variation. **Repetition penalty** discourages
+   repeated sounds. **Reset** restores all six defaults. Each reading is
+   generated afresh, so delivery and pronunciation can vary.
+4. **Read chapter** makes one continuous reading in short passages. You can
+   close the editor while it works, reopen it to check progress, or cancel.
+   Listen through and click **MP3**, **M4A** (AAC) or **WAV** to download.
+   All three use the same performance.
+
+**Download before quitting Scribe.** The server keeps the last successful
+preview and chapter in private temporary folders until replaced, cleared
+or Scribe exits. The original document and sample stay out of meeting
+history. Reloading the page resets the editor but leaves the current
+reading running. Quitting Scribe cancels it.
+
 ### In the terminal
 
 The transcript also prints in the terminal. Keys: **p** pause/resume, **n**
@@ -172,6 +220,7 @@ scribe RECORDING...                   transcribe recording files (see above)
 | Settings                                               | `~/.config/scribe/settings.json`          |
 | Log                                                    | `~/.local/state/scribe/scribe.log`        |
 | Speech model                                           | `~/.cache/huggingface`                    |
+| Optional Chatterbox environment                         | `~/.local/share/scribe/chatterbox`         |
 
 A transcript file is rewritten every few seconds while there's new text, and
 when you pause, stop, rename or quit. Saving replaces the file in one step, so
@@ -194,6 +243,10 @@ file. A transcribed recording gets its file when you save it.
 rm ~/.local/bin/scribe
 rm -rf ~/.config/scribe ~/.local/state/scribe
 ```
+
+If you installed the audiobook reader, you can also remove its environment
+at `~/.local/share/scribe/chatterbox` (or under `$XDG_DATA_HOME`). The
+Hugging Face model cache can be shared with other apps.
 
 Then delete the `scribe` folder. Transcripts in `~/Documents/Transcripts` are
 left alone; delete them yourself if you want them gone.

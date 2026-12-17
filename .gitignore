@@ -10,8 +10,10 @@ scribe/web/dist/
 # normally ~/Documents/Transcripts/.scribe/uploads, should a folder ever be inside the repo).
 # (any case: phones and recorders often write .M4A, .WAV, .MOV)
 *.[wW][aA][vV]
+*.[wW][aA][vV][eE]
 *.[mM][pP]3
 *.[mM]4[aA]
+*.[mM]4[bB]
 *.[aA][aA][cC]
 *.[oO][gG][gG]
 *.[oO][gG][aA]
@@ -31,3 +33,14 @@ scribe/web/dist/
 *.[aA][vV][iI]
 uploads/
 .scribe/
+
+# Local audiobook material, even if copied here by hand.
+scribe-book-*/
+*.[dD][oO][cC][xX]
+*.[pP][dD][fF]
+*.[tT][xX][tT]
+!/requirements.txt
+!/scribe/web/fonts/*-OFL.txt
+*.safetensors
+*.pt
+.env
