@@ -124,17 +124,19 @@ export function Player({ src, label }: { src: string; label: string }) {
 }
 
 export function ReadingPlayer({
+  id,
   url,
   title,
   preview,
 }: {
+  id: string;
   url: string;
   title: string;
   preview: boolean;
 }) {
   const label = preview ? 'Opening preview' : title;
   return (
-    <section className="book-player">
+    <section className="book-player" id={'reading-' + id}>
       <h3>{label}</h3>
       <Player src={url + '.wav'} label={label} />
       {!preview && (

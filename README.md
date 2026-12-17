@@ -85,10 +85,16 @@ remembered.
   <img alt="A finished meeting in Scribe: the sidebar lists meetings by day, the transcript labels who spoke, and the Details panel shows the input settings, names and terms, and the transcript file with export and delete" src="docs/screenshots/meeting-light.webp">
 </picture>
 
-- The sidebar lists every meeting by day and searches their text. Point at a
-  meeting to **archive** it: it's kept, but moves to **Archived** at the end of
-  the list. The arrow at the top of the sidebar hides it; the button at the
-  top left brings it back.
+- Select **Meetings**, **Notes** or **Audios** in the sidebar to show or
+  hide that section. Scribe remembers your choices in this browser.
+  **Search library** searches across all three sections. The number beside
+  each heading shows how many items match, even when the section is closed.
+- **Meetings** and **Notes** group live transcripts by day. Change **Show as**
+  in Details to move one between those sections. **Audios** groups imported
+  recordings, their transcripts and the current audiobook and preview.
+- To hide one saved transcript, point at it and select **Archive**. Find it
+  under **Archived** at the bottom of the library. The arrow at the top of
+  the sidebar hides the whole sidebar.
 - Click any paragraph to correct it. Enter saves, Escape cancels, and clearing
   a paragraph removes it.
 - Point at a paragraph to copy it with the button beside it. **Copy all** at
@@ -125,7 +131,7 @@ On the graphics card an hour of audio takes about a minute.
   anywhere to listen from there, and use **Start here** and **End here** at the
   place you're hearing, or type the times. Then press **Transcribe**. Times in
   the transcript are still times in the recording.
-- While a file is being transcribed it's listed under **Recordings** with how
+- While a file is being transcribed it's listed under **Audios** with how
   far along it is, and its paragraphs appear as they're worked out. The ✕
   beside it stops it.
 - When it's done it waits under **Not saved**: nothing goes in your transcripts

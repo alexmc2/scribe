@@ -28,12 +28,12 @@ import {
 } from './components/ui/select.js';
 import { Slider } from './components/ui/slider.js';
 import { byId, ui } from './dom.js';
-import { renderJobs } from './files.js';
 import { renderStatus } from './header.js';
 import { icon } from './icons.js';
 import { closeDrawers } from './layout.js';
 import { renderMeetings } from './meetings.js';
 import { Player, ReadingPlayer } from './playback.js';
+import { store } from './state.js';
 import { toast } from './toast.js';
 import type { Audiobooks } from './types.js';
 
@@ -72,7 +72,6 @@ const guidance: Record<string, string> = {
   top_p: 'Lower Top P to narrow the range of sounds the model can choose.',
 };
 
-let books: Audiobooks = { active: null, outputs: [], error: '' };
 let voice: File | null = null;
 let pending = '';
 let options: Options | null = null;
@@ -88,10 +87,10 @@ function updateDraft(): void {
     voice ||
     title.value ||
     text.value ||
-    books.outputs.length ||
-    books.error
+    store.books.outputs.length ||
+    store.books.error
   );
-  if (!books.active) {
+  if (!store.books.active) {
     activity.render(
       !ui.book.hidden && <ClearBook disabled={!!pending || empty} />,
     );
@@ -104,14 +103,14 @@ function updateDraft(): void {
 }
 
 function update(): void {
-  const job = books.active;
+  const job = store.books.active;
   fields.disabled = !!job || !!pending;
   preview.hidden = read.hidden = !!job;
   cancel.hidden = !job;
   updateDraft();
   renderVoice();
   cancel.disabled = !!pending;
-  problem.textContent = error || options?.setup || books.error;
+  problem.textContent = error || options?.setup || store.books.error;
   problem.hidden = !problem.textContent;
   if (job) {
     const { done, total } = job;
@@ -135,7 +134,7 @@ function update(): void {
   } else {
     status.textContent =
       pending ||
-      (books.outputs.some((r) => !r.preview)
+      (store.books.outputs.some((r) => !r.preview)
         ? 'Download your chapter before quitting Scribe.'
         : 'Preview about 30 seconds or the whole text if shorter.');
   }
@@ -160,15 +159,19 @@ async function run(
 }
 
 export function renderBooks(next: Audiobooks): void {
-  const finished = next.outputs.find((item) => item.id === books.active?.id);
+  const previous = store.books;
+  store.books = next;
+  const finished = next.outputs.find((item) => item.id === previous.active?.id);
   if (
-    books.outputs.map((r) => r.id).join() !==
+    previous.outputs.map((r) => r.id).join() !==
     next.outputs.map((r) => r.id).join()
   ) {
+    renderMeetings();
     players.render(
       next.outputs.map((r) => (
         <ReadingPlayer
           key={r.id}
+          id={r.id}
           url={path + '/' + r.id}
           title={r.title}
           preview={r.preview}
@@ -176,8 +179,7 @@ export function renderBooks(next: Audiobooks): void {
       )),
     );
   }
-  books = next;
-  byId('bookLink').textContent = books.active
+  byId('bookLink').textContent = store.books.active
     ? 'Reading audiobook…'
     : 'Create audiobook';
   update();
@@ -335,18 +337,28 @@ async function openBook(): Promise<void> {
   }
 }
 
+/** A sidebar result opens the player without starting playback. */
+export async function openReading(id: string): Promise<void> {
+  await openBook();
+  const player = document.getElementById('reading-' + id);
+  player?.scrollIntoView({ block: 'nearest' });
+  player
+    ?.querySelector<HTMLButtonElement>('.play')
+    ?.focus({ preventScroll: true });
+}
+
 function setPage(open: boolean): void {
   ui.book.hidden = !open;
   ui.scroller.hidden = ui.panel.hidden = open;
   ui.app.classList.toggle('book-view', open);
   ui.bookOpen.setAttribute('aria-current', open ? 'page' : 'false');
   renderMeetings();
-  renderJobs();
   renderStatus();
   if (open) {
     ui.trimAudio.pause();
     byId('bookHeading').focus({ preventScroll: true });
-    if (books.outputs.length) outputs.scrollIntoView({ block: 'nearest' });
+    if (store.books.outputs.length)
+      outputs.scrollIntoView({ block: 'nearest' });
   } else {
     ui.book.querySelectorAll('audio').forEach((audio) => audio.pause());
     ui.sidebarToggle.focus({ preventScroll: true });
@@ -382,7 +394,7 @@ async function addFiles(
   source?: HTMLInputElement,
 ): Promise<void> {
   if (ui.book.hidden) await openBook();
-  if (books.active || pending) {
+  if (store.books.active || pending) {
     error = 'Wait for this reading to finish before dropping files.';
     update();
     return;
@@ -471,7 +483,8 @@ export function initAudiobooks(): void {
   read.onclick = () => generate(false);
   cancel.onclick = () =>
     void run('Cancelling…', async () => {
-      if (books.active) await api(`${path}/${books.active.id}/cancel`, {});
+      if (store.books.active)
+        await api(`${path}/${store.books.active.id}/cancel`, {});
     });
 }
 

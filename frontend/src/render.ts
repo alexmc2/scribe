@@ -1,6 +1,7 @@
 // Redraws everything that depends on the recorder's state.
 
-import { renderDocProgress, renderJobs } from './files.js';
+import { renderDocProgress } from './files.js';
+import { renderMeetings } from './meetings.js';
 import {
   renderBanner,
   renderControls,
@@ -21,7 +22,7 @@ export function renderAll(): void {
   renderEmpty();
   renderPreview();
   renderListening();
-  renderJobs();
+  renderMeetings();
   renderDocProgress();
   renderTrim();
 }

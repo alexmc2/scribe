@@ -30,20 +30,15 @@
 </head>
 <body>
   <div class="app" id="app">
-    <aside class="sidebar" id="sidebar" aria-label="Meetings">
+    <aside class="sidebar" id="sidebar" aria-label="Sidebar">
       <div class="brand">
         <svg class="brand-mark" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M3 8v4M6.5 5v10M10 2.5v15M13.5 6v8M17 8.5v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         <span class="brand-name">Scribe</span>
-        <button class="icon-button sidebar-close" id="sidebarClose" type="button" aria-controls="sidebar" title="Hide meetings">
+        <button class="icon-button sidebar-close" id="sidebarClose" type="button" aria-controls="sidebar" title="Hide sidebar">
           <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M12 6l-4 4 4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          <span class="visually-hidden">Hide meetings</span>
+          <span class="visually-hidden">Hide sidebar</span>
         </button>
       </div>
-      <label class="search">
-        <span class="visually-hidden">Search meetings</span>
-        <svg class="search-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13.2 13.2L17 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-        <input id="search" type="search" placeholder="Search meetings" autocomplete="off">
-      </label>
       <div class="add-file-row">
         <button class="add-file" id="addFileButton" type="button" title="Turn a recording you already have into text">
           <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 12.5V3.5M6.5 7L10 3.5 13.5 7"/><path d="M3.5 12v2.5a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V12"/></svg>
@@ -56,8 +51,12 @@
       </div>
       <input id="fileInput" type="file" multiple hidden
         accept="audio/*,video/*,.m4a,.mp3,.wav,.aac,.ogg,.oga,.opus,.flac,.wma,.amr,.3gp,.webm,.mp4,.mkv,.mov,.avi">
-      <section class="jobs" id="jobs" aria-label="Files being transcribed" hidden></section>
-      <nav class="meetings" id="meetings" aria-label="Past meetings"></nav>
+      <label class="search">
+        <span class="visually-hidden">Search library</span>
+        <svg class="search-icon" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><circle cx="9" cy="9" r="5.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M13.2 13.2L17 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        <input id="search" type="search" placeholder="Search library" autocomplete="off">
+      </label>
+      <nav class="meetings" id="meetings" aria-label="Library"></nav>
       <div class="sidebar-foot">
         <button class="folder-button" id="folderButton" type="button" title="Open the folder where transcripts are saved">
           <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true"><path d="M2.5 5.5a1 1 0 0 1 1-1h4l1.5 2h7.5a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
@@ -83,9 +82,9 @@
     <main class="main" id="main">
       <div class="chrome" id="chrome">
         <header class="topbar">
-          <button class="icon-button sidebar-toggle" id="sidebarToggle" type="button" aria-controls="sidebar" aria-expanded="true" title="Hide meetings">
+          <button class="icon-button sidebar-toggle" id="sidebarToggle" type="button" aria-controls="sidebar" aria-expanded="true" title="Hide sidebar">
             <svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7.5 3.5v13" stroke="currentColor" stroke-width="1.5"/></svg>
-            <span class="visually-hidden">Meetings</span>
+            <span class="visually-hidden">Sidebar</span>
           </button>
           <div class="book-heading">
             <h1 id="bookHeading" tabindex="-1">Create audiobook</h1>
